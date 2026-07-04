@@ -29,6 +29,15 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Arena|PlayerState")
 	UArenaAbilitySystemComponent* GetArenaAbilitySystemComponent() const { return AbilitySystemComponent; }
 
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+
+	// Match stats. Score (frags, Q3 PERS_SCORE) uses APlayerState::Score.
+	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Arena|Score")
+	int32 Kills = 0;
+
+	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Arena|Score")
+	int32 Deaths = 0;
+
 	const UArenaHealthSet* GetHealthSet() const { return HealthSet; }
 	const UArenaCombatSet* GetCombatSet() const { return CombatSet; }
 	const UArenaAmmoSet* GetAmmoSet() const { return AmmoSet; }

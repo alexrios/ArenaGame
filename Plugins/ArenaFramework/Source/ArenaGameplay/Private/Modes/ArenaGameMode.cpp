@@ -2,9 +2,12 @@
 
 #include "Modes/ArenaGameMode.h"
 
+#include "ArenaGameplayTags.h"
 #include "EngineUtils.h"
 #include "GameFramework/PlayerStart.h"
+#include "Kismet/GameplayStatics.h"
 #include "Modes/ArenaGameState.h"
+#include "Settings/ArenaDeveloperSettings.h"
 #include "Player/ArenaCharacter.h"
 #include "Player/ArenaDebugHUD.h"
 #include "Player/ArenaPlayerController.h"
@@ -20,32 +23,170 @@ AArenaGameMode::AArenaGameMode(const FObjectInitializer& ObjectInitializer)
 	HUDClass = AArenaDebugHUD::StaticClass();
 }
 
+void AArenaGameMode::InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage)
+{
+	Super::InitGame(MapName, Options, ErrorMessage);
+
+	const UArenaDeveloperSettings* Settings = GetDefault<UArenaDeveloperSettings>();
+	FragLimit = UGameplayStatics::GetIntOption(Options, TEXT("fraglimit"), Settings->FragLimit);
+	TimeLimitSeconds = UGameplayStatics::GetIntOption(Options, TEXT("timelimit"), Settings->TimeLimitMinutes) * 60;
+}
+
+void AArenaGameMode::HandleMatchHasStarted()
+{
+	Super::HandleMatchHasStarted();
+
+	if (AArenaGameState* GS = GetGameState<AArenaGameState>())
+	{
+		GS->FragLimit = FragLimit;
+		GS->TimeLimitSeconds = TimeLimitSeconds;
+		GS->MatchStartServerTime = GS->GetServerWorldTimeSeconds();
+	}
+
+	GetWorldTimerManager().SetTimer(WinCheckTimerHandle, this, &AArenaGameMode::CheckWinConditions, 1.0f, true);
+}
+
 void AArenaGameMode::PlayerKilled(AController* VictimController, AActor* Killer, const FGameplayTagContainer& ModTags)
 {
-	// TODO(M4): ScoreKill - frag/suicide scoring, kill-feed message broadcast.
-	UE_LOG(LogTemp, Log, TEXT("[Arena] %s was killed by %s (%s)"),
-		*GetNameSafe(VictimController), *GetNameSafe(Killer), *ModTags.ToStringSimple());
-
-	// Remember the death spot: spawn selection avoids it (Q3 anti-spawn-camping).
-	if (VictimController)
+	if (!IsMatchInProgress() || !VictimController)
 	{
-		if (AArenaPlayerState* ArenaPS = VictimController->GetPlayerState<AArenaPlayerState>())
+		return; // intermission: scoring and respawns are frozen (Q3)
+	}
+
+	AArenaPlayerState* VictimPS = VictimController->GetPlayerState<AArenaPlayerState>();
+	AArenaPlayerState* KillerPS = Cast<AArenaPlayerState>(Killer);
+	const bool bSuicide = !KillerPS || KillerPS == VictimPS ||
+		ModTags.HasTag(ArenaGameplayTags::Damage_Environmental);
+
+	// Q3 scoring: frag +1, suicide/world-death -1 (g_combat.c:513).
+	if (VictimPS)
+	{
+		VictimPS->Deaths++;
+		if (const APawn* Corpse = VictimController->GetPawn())
 		{
-			if (const APawn* Corpse = VictimController->GetPawn())
+			VictimPS->LastDeathLocation = Corpse->GetActorLocation(); // spawn selection avoids it
+			VictimPS->bHasDeathLocation = true;
+		}
+	}
+	if (bSuicide)
+	{
+		if (VictimPS)
+		{
+			VictimPS->SetScore(VictimPS->GetScore() - 1);
+		}
+	}
+	else
+	{
+		KillerPS->SetScore(KillerPS->GetScore() + 1);
+		KillerPS->Kills++;
+	}
+
+	// Kill feed: first Arena.Damage.Mod.* tag identifies the weapon.
+	FGameplayTag ModTag;
+	for (const FGameplayTag& Tag : ModTags)
+	{
+		if (Tag.ToString().StartsWith(TEXT("Arena.Damage.Mod")))
+		{
+			ModTag = Tag;
+			break;
+		}
+	}
+	if (AArenaGameState* GS = GetGameState<AArenaGameState>())
+	{
+		GS->MulticastKillFeed(
+			bSuicide ? FString() : KillerPS->GetPlayerName(),
+			VictimPS ? VictimPS->GetPlayerName() : TEXT("?"),
+			ModTag, bSuicide);
+	}
+
+	UE_LOG(LogTemp, Log, TEXT("[Arena] %s (%d) fragged %s (%s%s)"),
+		KillerPS ? *KillerPS->GetPlayerName() : TEXT("world"),
+		KillerPS ? (int32)KillerPS->GetScore() : 0,
+		VictimPS ? *VictimPS->GetPlayerName() : TEXT("?"),
+		*ModTags.ToStringSimple(), bSuicide ? TEXT(", suicide") : TEXT(""));
+
+	FTimerHandle Unused;
+	GetWorldTimerManager().SetTimer(Unused,
+		FTimerDelegate::CreateUObject(this, &AArenaGameMode::RespawnPlayer, VictimController),
+		RespawnDelay, false);
+
+	CheckWinConditions();
+}
+
+void AArenaGameMode::CheckWinConditions()
+{
+	if (!IsMatchInProgress())
+	{
+		return;
+	}
+
+	AArenaGameState* GS = GetGameState<AArenaGameState>();
+	if (!GS)
+	{
+		return;
+	}
+
+	AArenaPlayerState* Leader = nullptr;
+	int32 LeadersAtTop = 0;
+	for (APlayerState* PS : GS->PlayerArray)
+	{
+		if (AArenaPlayerState* ArenaPS = Cast<AArenaPlayerState>(PS))
+		{
+			if (!Leader || ArenaPS->GetScore() > Leader->GetScore())
 			{
-				ArenaPS->LastDeathLocation = Corpse->GetActorLocation();
-				ArenaPS->bHasDeathLocation = true;
+				Leader = ArenaPS;
+				LeadersAtTop = 1;
+			}
+			else if (ArenaPS->GetScore() == Leader->GetScore())
+			{
+				++LeadersAtTop;
 			}
 		}
 	}
-
-	if (VictimController)
+	if (!Leader)
 	{
-		FTimerHandle Unused;
-		GetWorldTimerManager().SetTimer(Unused,
-			FTimerDelegate::CreateUObject(this, &AArenaGameMode::RespawnPlayer, VictimController),
-			RespawnDelay, false);
+		return;
 	}
+
+	// Limits are read from GameState (single source of truth; runtime-tunable).
+	// Fraglimit: reaching it ends the match immediately (Q3 has no tie check here).
+	if (GS->FragLimit > 0 && Leader->GetScore() >= GS->FragLimit)
+	{
+		EndArenaMatch(Leader);
+		return;
+	}
+
+	// Timelimit: end unless the lead is tied - sudden death plays on until untied.
+	if (GS->TimeLimitSeconds > 0 &&
+		GS->GetServerWorldTimeSeconds() - GS->MatchStartServerTime >= GS->TimeLimitSeconds)
+	{
+		if (LeadersAtTop == 1)
+		{
+			EndArenaMatch(Leader);
+		}
+		// else: sudden death - keep polling
+	}
+}
+
+void AArenaGameMode::EndArenaMatch(AArenaPlayerState* Winner)
+{
+	if (AArenaGameState* GS = GetGameState<AArenaGameState>())
+	{
+		GS->WinnerName = Winner ? Winner->GetPlayerName() : TEXT("?");
+	}
+	UE_LOG(LogTemp, Log, TEXT("[Arena] MATCH OVER - winner: %s (%d frags)"),
+		Winner ? *Winner->GetPlayerName() : TEXT("?"), Winner ? (int32)Winner->GetScore() : 0);
+
+	GetWorldTimerManager().ClearTimer(WinCheckTimerHandle);
+	EndMatch(); // -> WaitingPostMatch, replicated via GameState
+
+	GetWorldTimerManager().SetTimer(RestartTimerHandle, this, &AArenaGameMode::TravelToRestart,
+		PostMatchRestartDelay, false);
+}
+
+void AArenaGameMode::TravelToRestart()
+{
+	RestartGame(); // server-travels the map; fresh PlayerStates reset all scores
 }
 
 AActor* AArenaGameMode::ChoosePlayerStart_Implementation(AController* Player)
@@ -97,7 +238,7 @@ AActor* AArenaGameMode::ChoosePlayerStart_Implementation(AController* Player)
 
 void AArenaGameMode::RespawnPlayer(AController* Controller)
 {
-	if (IsValid(Controller) && !Controller->GetPawn())
+	if (IsMatchInProgress() && IsValid(Controller) && !Controller->GetPawn())
 	{
 		// TODO(M2b): Q3 spawn selection - random among spawn points farthest from killer.
 		RestartPlayer(Controller);

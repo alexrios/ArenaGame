@@ -7,6 +7,7 @@
 #include "Attributes/ArenaHealthSet.h"
 #include "Attributes/ArenaCombatSet.h"
 #include "Attributes/ArenaAmmoSet.h"
+#include "Net/UnrealNetwork.h"
 
 AArenaPlayerState::AArenaPlayerState(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer)
@@ -19,6 +20,13 @@ AArenaPlayerState::AArenaPlayerState(const FObjectInitializer& ObjectInitializer
 
 	// PlayerState defaults to 1 Hz updates - far too slow for GAS-owned gameplay state.
 	SetNetUpdateFrequency(30.0f);
+}
+
+void AArenaPlayerState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME(AArenaPlayerState, Kills);
+	DOREPLIFETIME(AArenaPlayerState, Deaths);
 }
 
 UAbilitySystemComponent* AArenaPlayerState::GetAbilitySystemComponent() const

@@ -18,6 +18,7 @@
 #include "Data/ArenaWeaponDefinition.h"
 #include "Kismet/GameplayStatics.h"
 #include "Net/UnrealNetwork.h"
+#include "Player/ArenaDebugHUD.h"
 #include "Player/ArenaPlayerState.h"
 #include "Sound/SoundBase.h"
 #include "Weapons/ArenaGA_Fire.h"
@@ -231,6 +232,8 @@ void AArenaCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComp
 	Input->BindAction(FireAction, ETriggerEvent::Triggered, this, &AArenaCharacter::Input_Fire);
 	Input->BindAction(NextWeaponAction, ETriggerEvent::Started, this, &AArenaCharacter::Input_NextWeapon);
 	Input->BindAction(PrevWeaponAction, ETriggerEvent::Started, this, &AArenaCharacter::Input_PrevWeapon);
+	Input->BindAction(ScoreboardAction, ETriggerEvent::Started, this, &AArenaCharacter::Input_ScoreboardShow);
+	Input->BindAction(ScoreboardAction, ETriggerEvent::Completed, this, &AArenaCharacter::Input_ScoreboardHide);
 }
 
 void AArenaCharacter::BuildDefaultInput()
@@ -304,6 +307,32 @@ void AArenaCharacter::BuildDefaultInput()
 	PrevWeaponAction->ValueType = EInputActionValueType::Boolean;
 	DefaultInputContext->MapKey(PrevWeaponAction, EKeys::MouseScrollDown);
 	DefaultInputContext->MapKey(PrevWeaponAction, EKeys::Q);
+
+	ScoreboardAction = NewObject<UInputAction>(this, TEXT("IA_Arena_Scoreboard"));
+	ScoreboardAction->ValueType = EInputActionValueType::Boolean;
+	DefaultInputContext->MapKey(ScoreboardAction, EKeys::Tab);
+}
+
+void AArenaCharacter::Input_ScoreboardShow(const FInputActionValue& Value)
+{
+	if (const APlayerController* PC = Cast<APlayerController>(GetController()))
+	{
+		if (AArenaDebugHUD* HUD = PC->GetHUD<AArenaDebugHUD>())
+		{
+			HUD->bShowScoreboard = true;
+		}
+	}
+}
+
+void AArenaCharacter::Input_ScoreboardHide(const FInputActionValue& Value)
+{
+	if (const APlayerController* PC = Cast<APlayerController>(GetController()))
+	{
+		if (AArenaDebugHUD* HUD = PC->GetHUD<AArenaDebugHUD>())
+		{
+			HUD->bShowScoreboard = false;
+		}
+	}
 }
 
 void AArenaCharacter::Input_Fire(const FInputActionValue& Value)

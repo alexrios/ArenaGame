@@ -39,4 +39,12 @@ public:
 	// g_forcerespawn: seconds after which respawn is forced.
 	UPROPERTY(Config, EditAnywhere, Category = "Match")
 	float ForcedRespawnDelay = 20.0f;
+
+	// Q3 fraglimit default 20; 0 disables. Travel URL ?fraglimit= overrides.
+	UPROPERTY(Config, EditAnywhere, Category = "Match")
+	int32 FragLimit = 20;
+
+	// Q3 timelimit in minutes; 0 disables (default). ?timelimit= overrides.
+	UPROPERTY(Config, EditAnywhere, Category = "Match")
+	int32 TimeLimitMinutes = 0;
 };

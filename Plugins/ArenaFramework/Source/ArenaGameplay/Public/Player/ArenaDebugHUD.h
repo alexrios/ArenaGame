@@ -6,9 +6,9 @@
 #include "ArenaDebugHUD.generated.h"
 
 /**
- * Dev HUD: speed readout in uu/s and Q3 ups (uu / 3.125) - the essential
- * instrument for movement tuning (M1). Replaced by the real UMG HUD in M4;
- * this stays available behind a toggle for regression checks.
+ * Canvas HUD v1 (the UMG/CommonUI pass replaces this later): status cluster
+ * (HP/AP, weapon+ammo), ups readout, match clock + score line, kill feed,
+ * center frag messages, hold-Tab scoreboard, and the intermission results.
  */
 UCLASS()
 class ARENAGAMEPLAY_API AArenaDebugHUD : public AHUD
@@ -17,4 +17,15 @@ class ARENAGAMEPLAY_API AArenaDebugHUD : public AHUD
 
 public:
 	virtual void DrawHUD() override;
+
+	bool bShowScoreboard = false;
+
+protected:
+	void DrawStatusCluster(const APawn* Pawn);
+	void DrawMatchInfo();
+	void DrawKillFeed();
+	void DrawScoreboard();
+	void DrawResults();
+
+	void DrawTextLine(const FString& Text, float X, float Y, const FLinearColor& Color, bool bLarge = false, bool bCenterX = false);
 };

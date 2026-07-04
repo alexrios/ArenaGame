@@ -20,6 +20,9 @@ class ARENAGAMEPLAY_API AArenaGameMode : public AGameMode
 public:
 	AArenaGameMode(const FObjectInitializer& ObjectInitializer = FObjectInitializer::Get());
 
+	virtual void InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage) override;
+	virtual void HandleMatchHasStarted() override;
+
 	/**
 	 * Central kill funnel (replaces Q3's scattered g_gametype branches).
 	 * ModTags carries the Arena.Damage.Mod.* means-of-death for the kill feed.
@@ -37,7 +40,25 @@ public:
 protected:
 	void RespawnPlayer(AController* Controller);
 
+	/**
+	 * Q3 CheckExitRules (g_main.c:1292): fraglimit reached by anyone ends the
+	 * match; timelimit ends it unless the lead is tied (sudden death: play on
+	 * until untied). Polled at 1 Hz and re-checked on every kill.
+	 */
+	void CheckWinConditions();
+	void EndArenaMatch(class AArenaPlayerState* Winner);
+	void TravelToRestart();
+
 	// Simple auto-respawn until fire-to-respawn (Q3: min 1.7s, forced at g_forcerespawn).
 	UPROPERTY(EditDefaultsOnly, Category = "Arena|Match")
 	float RespawnDelay = 3.0f;
+
+	// Intermission length before the map restarts.
+	UPROPERTY(EditDefaultsOnly, Category = "Arena|Match")
+	float PostMatchRestartDelay = 8.0f;
+
+	int32 FragLimit = 20;
+	int32 TimeLimitSeconds = 0;
+	FTimerHandle WinCheckTimerHandle;
+	FTimerHandle RestartTimerHandle;
 };

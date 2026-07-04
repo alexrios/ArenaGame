@@ -87,6 +87,8 @@ protected:
 	void Input_Fire(const FInputActionValue& Value);
 	void Input_NextWeapon(const FInputActionValue& Value);
 	void Input_PrevWeapon(const FInputActionValue& Value);
+	void Input_ScoreboardShow(const FInputActionValue& Value);
+	void Input_ScoreboardHide(const FInputActionValue& Value);
 
 	UPROPERTY(VisibleAnywhere, Category = "Arena|Weapons")
 	TObjectPtr<UArenaWeaponComponent> WeaponComponent;
@@ -117,4 +119,7 @@ protected:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UInputAction> PrevWeaponAction;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> ScoreboardAction;
 };
