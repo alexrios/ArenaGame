@@ -141,8 +141,9 @@ make_pickup("Pickup_H25_Pads", (-1500, 0, 60), unreal.ArenaID_Health25)
 make_pickup("Pickup_Shard_Gap0", (600, 1200, 360), unreal.ArenaID_ArmorShard)
 make_pickup("Pickup_Shard_Gap1", (750, 1200, 360), unreal.ArenaID_ArmorShard)
 
-# --- Player starts ----------------------------------------------------------------
-for i, (x, y) in enumerate(((0, 0), (250, 250), (-250, -250))):
+# --- Player starts: spread across the gym so farthest-from-killer selection works --
+for i, (x, y) in enumerate(((0, 0), (250, 250), (-250, -250),
+                            (5500, 0), (4500, 1200), (-3800, 1600))):
     spawn(unreal.PlayerStart, "PlayerStart_%d" % i, vec(x, y, 100))
 
 # --- Lighting ----------------------------------------------------------------------

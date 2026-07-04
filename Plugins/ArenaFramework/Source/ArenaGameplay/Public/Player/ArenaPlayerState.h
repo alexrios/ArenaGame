@@ -40,6 +40,10 @@ public:
 	 */
 	void ResetSpawnAttributes();
 
+	// Server-only: where this player last died (Q3 spawn selection avoids it).
+	FVector LastDeathLocation = FVector::ZeroVector;
+	bool bHasDeathLocation = false;
+
 private:
 	UPROPERTY(VisibleAnywhere, Category = "Arena|PlayerState")
 	TObjectPtr<UArenaAbilitySystemComponent> AbilitySystemComponent;

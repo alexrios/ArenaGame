@@ -27,6 +27,13 @@ public:
 	 */
 	virtual void PlayerKilled(AController* VictimController, AActor* Killer, const FGameplayTagContainer& ModTags);
 
+	/**
+	 * Q3 SelectRandomFurthestSpawnPoint (g_client.c): sort unoccupied starts by
+	 * distance from the player's death spot, pick randomly among the farthest half.
+	 * Initial spawns (no death location) pick randomly among unoccupied starts.
+	 */
+	virtual AActor* ChoosePlayerStart_Implementation(AController* Player) override;
+
 protected:
 	void RespawnPlayer(AController* Controller);
 
