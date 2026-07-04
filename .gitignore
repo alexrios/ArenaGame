@@ -1,0 +1,26 @@
+# Unreal Engine generated / local
+Binaries/
+DerivedDataCache/
+Intermediate/
+Saved/
+Script/
+.vs/
+.vsconfig
+.idea/
+*.VC.db
+*.opensdf
+*.opendb
+*.sdf
+*.sln
+*.slnx
+*.suo
+*.xcodeproj
+*.xcworkspace
+
+# Plugin build artifacts
+Plugins/**/Binaries/
+Plugins/**/Intermediate/
+
+# Local platform files
+*.DS_Store
+Thumbs.db

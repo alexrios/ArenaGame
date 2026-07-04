@@ -1,0 +1,65 @@
+// ArenaFramework
+
+#pragma once
+
+#include "Attributes/ArenaAttributeSet.h"
+#include "ArenaHealthSet.generated.h"
+
+/**
+ * Health and armor, modeled on Q3's rules:
+ *  - Health clamps to [0 .. 2 x MaxHealth] (MegaHealth stacks to 200).
+ *  - Armor clamps to [0 .. MaxArmor] (hard cap 200 = 2 x MaxHealth).
+ *  - Values above MaxHealth decay -1/s via a periodic GameplayEffect (g_active.c:456-466).
+ *  - IncomingDamage is a meta attribute written by the damage execution; converted
+ *    to Health/Armor changes in PostGameplayEffectExecute (M2).
+ */
+UCLASS()
+class ARENACORE_API UArenaHealthSet : public UArenaAttributeSet
+{
+	GENERATED_BODY()
+
+public:
+	UArenaHealthSet();
+
+	ARENA_ATTRIBUTE_ACCESSORS(UArenaHealthSet, Health);
+	ARENA_ATTRIBUTE_ACCESSORS(UArenaHealthSet, MaxHealth);
+	ARENA_ATTRIBUTE_ACCESSORS(UArenaHealthSet, Armor);
+	ARENA_ATTRIBUTE_ACCESSORS(UArenaHealthSet, MaxArmor);
+	ARENA_ATTRIBUTE_ACCESSORS(UArenaHealthSet, IncomingDamage);
+
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+	virtual void PreAttributeChange(const FGameplayAttribute& Attribute, float& NewValue) override;
+	virtual void PreAttributeBaseChange(const FGameplayAttribute& Attribute, float& NewValue) const override;
+
+protected:
+	UFUNCTION()
+	void OnRep_Health(const FGameplayAttributeData& OldValue);
+
+	UFUNCTION()
+	void OnRep_MaxHealth(const FGameplayAttributeData& OldValue);
+
+	UFUNCTION()
+	void OnRep_Armor(const FGameplayAttributeData& OldValue);
+
+	UFUNCTION()
+	void OnRep_MaxArmor(const FGameplayAttributeData& OldValue);
+
+	void ClampAttribute(const FGameplayAttribute& Attribute, float& NewValue) const;
+
+private:
+	UPROPERTY(BlueprintReadOnly, ReplicatedUsing = OnRep_Health, Category = "Arena|Health", meta = (AllowPrivateAccess = "true"))
+	FGameplayAttributeData Health;
+
+	UPROPERTY(BlueprintReadOnly, ReplicatedUsing = OnRep_MaxHealth, Category = "Arena|Health", meta = (AllowPrivateAccess = "true"))
+	FGameplayAttributeData MaxHealth;
+
+	UPROPERTY(BlueprintReadOnly, ReplicatedUsing = OnRep_Armor, Category = "Arena|Health", meta = (AllowPrivateAccess = "true"))
+	FGameplayAttributeData Armor;
+
+	UPROPERTY(BlueprintReadOnly, ReplicatedUsing = OnRep_MaxArmor, Category = "Arena|Health", meta = (AllowPrivateAccess = "true"))
+	FGameplayAttributeData MaxArmor;
+
+	// Meta attribute: damage funnel written by the damage execution. Never replicated.
+	UPROPERTY(BlueprintReadOnly, Category = "Arena|Health", meta = (AllowPrivateAccess = "true"))
+	FGameplayAttributeData IncomingDamage;
+};
