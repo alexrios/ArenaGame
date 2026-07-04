@@ -17,6 +17,7 @@ public class ArenaAI : ModuleRules
 			"ArenaGameplay",
 			"AIModule",
 			"NavigationSystem",
+			"GameplayAbilities",
 			"GameplayTags",
 			"GameplayTasks"
 		});

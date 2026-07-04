@@ -47,4 +47,12 @@ public:
 	// Q3 timelimit in minutes; 0 disables (default). ?timelimit= overrides.
 	UPROPERTY(Config, EditAnywhere, Category = "Match")
 	int32 TimeLimitMinutes = 0;
+
+	// Bots auto-added when a match starts (personal project: always someone to fight).
+	UPROPERTY(Config, EditAnywhere, Category = "Bots", meta = (ClampMin = "0", ClampMax = "12"))
+	int32 BotCount = 3;
+
+	// Bot skill 1-5 (Q3: I Can Win .. Nightmare).
+	UPROPERTY(Config, EditAnywhere, Category = "Bots", meta = (ClampMin = "1", ClampMax = "5"))
+	int32 BotSkill = 3;
 };

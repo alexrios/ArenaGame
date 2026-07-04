@@ -24,6 +24,7 @@ def clear_existing_level():
         unreal.DirectionalLight, unreal.SkyLight, unreal.SkyAtmosphere,
         unreal.ArenaJumpPad, unreal.ArenaTeleporter, unreal.ArenaTeleportDestination,
         unreal.ArenaHurtVolume, unreal.ArenaMoverPlatform, unreal.ArenaPickupSpawner,
+        unreal.NavMeshBoundsVolume,
     )
     for actor in list(eas.get_all_level_actors()):
         if isinstance(actor, destroy_types):
@@ -164,6 +165,10 @@ make_pickup("Pickup_Haste", (-3800, 800, 60), unreal.ArenaID_Haste)
 for i, (x, y) in enumerate(((0, 0), (250, 250), (-250, -250),
                             (5500, 0), (4500, 1200), (-3800, 1600))):
     spawn(unreal.PlayerStart, "PlayerStart_%d" % i, vec(x, y, 100))
+
+# --- Navigation: bounds volume covering the whole gym (runtime-generated mesh) -----
+nav = spawn(unreal.NavMeshBoundsVolume, "NavBounds", vec(1000, 0, 500))
+nav.set_actor_scale3d(vec(60, 25, 15))  # 12000 x 5000 x 3000 around the playfield
 
 # --- Lighting ----------------------------------------------------------------------
 sun = spawn(unreal.DirectionalLight, "Sun", vec(0, 0, 2000), rot(pitch=-50, yaw=30))

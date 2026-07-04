@@ -67,6 +67,15 @@ void UArenaWeaponComponent::AddWeapon(TSubclassOf<UArenaWeaponDefinition> Weapon
 	}
 }
 
+void UArenaWeaponComponent::EquipWeapon(TSubclassOf<UArenaWeaponDefinition> WeaponClass)
+{
+	const int32 Index = Weapons.IndexOfByKey(WeaponClass);
+	if (Index != INDEX_NONE)
+	{
+		SetWeaponIndex(Index);
+	}
+}
+
 void UArenaWeaponComponent::SelectNextWeapon()
 {
 	SetWeaponIndex((CurrentWeaponIndex + 1) % FMath::Max(Weapons.Num(), 1));

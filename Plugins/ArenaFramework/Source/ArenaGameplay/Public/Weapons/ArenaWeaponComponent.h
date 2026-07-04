@@ -39,6 +39,10 @@ public:
 	void AddWeapon(TSubclassOf<UArenaWeaponDefinition> WeaponClass, bool bAutoEquip = true);
 	bool HasWeapon(TSubclassOf<UArenaWeaponDefinition> WeaponClass) const;
 
+	// Bot/utility access: owned list + direct equip by class.
+	const TArray<TSubclassOf<UArenaWeaponDefinition>>& GetWeapons() const { return Weapons; }
+	void EquipWeapon(TSubclassOf<UArenaWeaponDefinition> WeaponClass);
+
 	// Spawn loadout (Q3: Gauntlet + Machinegun).
 	UPROPERTY(EditDefaultsOnly, Category = "Arena|Weapons")
 	TArray<TSubclassOf<UArenaWeaponDefinition>> DefaultWeapons;

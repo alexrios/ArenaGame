@@ -5,12 +5,20 @@
 #include "AIController.h"
 #include "ArenaBotController.generated.h"
 
+class AArenaCharacter;
+class AArenaPickupSpawner;
+
 /**
- * Bot controller possessing the same AArenaCharacter as players.
- * bWantsPlayerState gives bots the same PlayerState + ability system path -
- * bots never call damage/spawn functions directly, only abilities (the modern
+ * Bot controller possessing the same AArenaCharacter as players; fires via the
+ * same GAS abilities - bots never call damage/spawn directly (the modern
  * equivalent of Q3 bots synthesizing usercmd_t through the player path).
- * M5 adds: StateTree brain, goal scorer, perception, aim component.
+ *
+ * Brain: a utility FSM ported from ai_dmnet.c's node machine -
+ *   Collect (Seek_LTG/NBG): goal scorer weight x need / distance, avoid timers
+ *   Engage  (Battle_Fight): range-band strafing + skill-gated aim/fire
+ *   Chase   (Battle_Chase): last-known + velocity extrapolation
+ * Skill 1-5 maps to reaction time, aim error, and turn-speed caps
+ * (ai_dmq3.c BotAimAtEnemy). Structured for a later StateTree port.
  */
 UCLASS()
 class ARENAAI_API AArenaBotController : public AAIController
@@ -19,4 +27,43 @@ class ARENAAI_API AArenaBotController : public AAIController
 
 public:
 	AArenaBotController(const FObjectInitializer& ObjectInitializer = FObjectInitializer::Get());
+
+	virtual void OnPossess(APawn* InPawn) override;
+	virtual void OnUnPossess() override;
+
+	// Owns aim while engaging (the default implementation re-points at the
+	// path-following focus every tick and would stomp combat aim).
+	virtual void UpdateControlRotation(float DeltaTime, bool bUpdatePawn = true) override;
+
+	// 1-5 (Q3: I Can Win .. Nightmare).
+	UPROPERTY(EditAnywhere, Category = "Arena|Bot", meta = (ClampMin = "1", ClampMax = "5"))
+	int32 Skill = 3;
+
+protected:
+	enum class EBotState : uint8 { Collect, Engage, Chase };
+
+	void Think();
+	AArenaCharacter* FindVisibleEnemy() const;
+	AActor* PickGoal() const;
+	void UpdateWeaponChoice(float EnemyDistance);
+	void UpdateEngage(AArenaCharacter* Enemy, float Now);
+	void TryFire(const AArenaCharacter* Enemy, float Now);
+
+	float ReactionTime() const;
+	float AimErrorDegrees() const;
+	float TurnSpeedDegPerSec() const;
+
+	EBotState State = EBotState::Collect;
+	TWeakObjectPtr<AArenaCharacter> Enemy;
+	FVector LastKnownEnemyPos = FVector::ZeroVector;
+	FVector LastKnownEnemyVel = FVector::ZeroVector;
+	float LastSeenTime = -100.0f;
+	float FirstSeenTime = -100.0f;
+	TWeakObjectPtr<AActor> CurrentGoal;
+	TMap<TWeakObjectPtr<AActor>, float> AvoidUntil;
+	float NextStrafeTime = 0.0f;
+	FVector CurrentAimError = FVector::ZeroVector;
+	float NextAimErrorTime = 0.0f;
+
+	FTimerHandle ThinkTimerHandle;
 };

@@ -60,6 +60,7 @@ if unreal.EditorAssetLibrary.does_asset_exist(LEVEL_PATH):
         unreal.DirectionalLight, unreal.SkyLight, unreal.SkyAtmosphere,
         unreal.ArenaJumpPad, unreal.ArenaTeleporter, unreal.ArenaTeleportDestination,
         unreal.ArenaHurtVolume, unreal.ArenaMoverPlatform, unreal.ArenaPickupSpawner,
+        unreal.NavMeshBoundsVolume,
     )
     for actor in list(eas.get_all_level_actors()):
         if isinstance(actor, destroy_types):
@@ -122,6 +123,10 @@ starts = ((-800, 1000), (800, 1000), (-800, -1000), (800, -1000),
 for i, (x, y) in enumerate(starts):
     z = 500 if abs(x) == 1800 else 100
     spawn(unreal.PlayerStart, "Start_%d" % i, vec(x, y, z))
+
+# --- Navigation --------------------------------------------------------------------
+nav = spawn(unreal.NavMeshBoundsVolume, "NavBounds", vec(0, -400, 200))
+nav.set_actor_scale3d(vec(35, 40, 12))  # covers deck/towers/perch/isle
 
 # --- Lighting (fully dynamic; no lighting builds ever) --------------------------------
 sun = spawn(unreal.DirectionalLight, "Sun", vec(0, 0, 3000), rot(pitch=-55, yaw=45))
