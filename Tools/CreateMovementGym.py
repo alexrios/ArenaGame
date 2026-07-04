@@ -23,7 +23,7 @@ def clear_existing_level():
         unreal.StaticMeshActor, unreal.TargetPoint, unreal.PlayerStart,
         unreal.DirectionalLight, unreal.SkyLight, unreal.SkyAtmosphere,
         unreal.ArenaJumpPad, unreal.ArenaTeleporter, unreal.ArenaTeleportDestination,
-        unreal.ArenaHurtVolume, unreal.ArenaMoverPlatform,
+        unreal.ArenaHurtVolume, unreal.ArenaMoverPlatform, unreal.ArenaPickupSpawner,
     )
     for actor in list(eas.get_all_level_actors()):
         if isinstance(actor, destroy_types):
@@ -127,14 +127,33 @@ make_mover("Mover_VerticalPlat", (2400, -1400, 25), (3, 3, 0.5), unreal.ArenaMov
 make_mover("Mover_HorizontalBob", (3400, -1400, 300), (3, 3, 0.5), unreal.ArenaMoverMode.LOOP, (900, 0, 0), 8)
 make_mover("Mover_Rotator", (4400, -1400, 100), (5, 1, 0.5), unreal.ArenaMoverMode.ROTATE, (0, 0, 0), 10)
 
+# --- Pickups (Q3 item economy: health 35s, armor 25s respawn) ------------------
+def make_pickup(label, pos, item_class):
+    pickup = spawn(unreal.ArenaPickupSpawner, label, vec(*pos))
+    pickup.set_editor_property("item_definition", item_class)
+    return pickup
+
+make_pickup("Pickup_YA_MainDeck", (500, 0, 60), unreal.ArenaID_YellowArmor)
+make_pickup("Pickup_RA_ChainLanding", (-3000, -1200, 660), unreal.ArenaID_RedArmor)
+make_pickup("Pickup_Mega_BobRide", (3400, -1400, 400), unreal.ArenaID_MegaHealth)
+make_pickup("Pickup_H25_Ramps", (1500, 0, 60), unreal.ArenaID_Health25)
+make_pickup("Pickup_H25_Pads", (-1500, 0, 60), unreal.ArenaID_Health25)
+make_pickup("Pickup_Shard_Gap0", (600, 1200, 360), unreal.ArenaID_ArmorShard)
+make_pickup("Pickup_Shard_Gap1", (750, 1200, 360), unreal.ArenaID_ArmorShard)
+
 # --- Player starts ----------------------------------------------------------------
 for i, (x, y) in enumerate(((0, 0), (250, 250), (-250, -250))):
     spawn(unreal.PlayerStart, "PlayerStart_%d" % i, vec(x, y, 100))
 
 # --- Lighting ----------------------------------------------------------------------
 sun = spawn(unreal.DirectionalLight, "Sun", vec(0, 0, 2000), rot(pitch=-50, yaw=30))
-sun.get_editor_property("directional_light_component").set_editor_property("intensity", 8.0)
-spawn(unreal.SkyLight, "SkyLight", vec(0, 0, 2000))
+sun_comp = sun.get_editor_property("directional_light_component")
+sun_comp.set_editor_property("intensity", 8.0)
+sun_comp.set_editor_property("mobility", unreal.ComponentMobility.MOVABLE)  # fully dynamic: no lighting builds
+sky = spawn(unreal.SkyLight, "SkyLight", vec(0, 0, 2000))
+sky_comp = sky.get_editor_property("light_component")
+sky_comp.set_editor_property("mobility", unreal.ComponentMobility.MOVABLE)
+sky_comp.set_editor_property("real_time_capture", True)
 spawn(unreal.SkyAtmosphere, "SkyAtmosphere", vec(0, 0, 0))
 
 # --- Save ---------------------------------------------------------------------------

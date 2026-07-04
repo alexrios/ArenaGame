@@ -10,6 +10,15 @@ class UGameplayEffect;
 class UStaticMesh;
 class UTexture2D;
 
+/** What a stat pickup restores. Ammo/powerups use GrantedEffects instead. */
+UENUM(BlueprintType)
+enum class EArenaPickupStat : uint8
+{
+	None,
+	Health,
+	Armor
+};
+
 /**
  * Reconstruction of one bg_itemlist[] row (bg_misc.c): what a pickup grants and
  * how it respawns. Consumed by AArenaPickupSpawner and the bot goal scorer.
@@ -46,6 +55,15 @@ public:
 	// SetByCaller Arena.Data.* magnitude fed to the granted effects (pickup amount).
 	UPROPERTY(EditDefaultsOnly, Category = "Grant")
 	float Quantity = 0.0f;
+
+	// Stat pickups (health/armor): which attribute and its pickup cap.
+	// Q3: health 25/50 cap at MaxHealth(100); health 5 / Mega / all armor cap at 200.
+	// Can't grab at cap (BG_CanItemBeGrabbed) - the item stays.
+	UPROPERTY(EditDefaultsOnly, Category = "Grant")
+	EArenaPickupStat Stat = EArenaPickupStat::None;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Grant")
+	float StatCap = 100.0f;
 
 	// Respawn/pickup announced map-wide (powerups; players time off the sound).
 	UPROPERTY(EditDefaultsOnly, Category = "Feedback")
