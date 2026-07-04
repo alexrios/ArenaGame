@@ -18,6 +18,7 @@ public class ArenaGameplay : ModuleRules
 			"GameplayTags",
 			"GameplayTasks",
 			"EnhancedInput",
+			"InputCore",
 			"NetCore"
 		});
 	}
