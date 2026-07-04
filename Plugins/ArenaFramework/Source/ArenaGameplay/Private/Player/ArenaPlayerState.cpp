@@ -3,6 +3,7 @@
 #include "Player/ArenaPlayerState.h"
 
 #include "Abilities/ArenaAbilitySystemComponent.h"
+#include "Abilities/ArenaPeriodicEffects.h"
 #include "Attributes/ArenaHealthSet.h"
 #include "Attributes/ArenaCombatSet.h"
 #include "Attributes/ArenaAmmoSet.h"
@@ -39,11 +40,38 @@ void AArenaPlayerState::ResetSpawnAttributes()
 	AbilitySystemComponent->SetNumericAttributeBase(
 		UArenaHealthSet::GetArmorAttribute(), 0.0f);
 
-	// Q3 spawn loadout: MG 100 rounds. Rockets/slugs are a temporary test loadout
-	// until weapon/ammo pickups land (M2b) - Q3 spawns with MG + Gauntlet only.
+	// Q3 spawn loadout: Gauntlet + MG with 100 bullets; the rest comes from pickups.
 	AbilitySystemComponent->SetNumericAttributeBase(UArenaAmmoSet::GetBulletsAttribute(), 100.0f);
-	AbilitySystemComponent->SetNumericAttributeBase(UArenaAmmoSet::GetRocketsAttribute(), 10.0f);
-	AbilitySystemComponent->SetNumericAttributeBase(UArenaAmmoSet::GetSlugsAttribute(), 10.0f);
+	AbilitySystemComponent->SetNumericAttributeBase(UArenaAmmoSet::GetShellsAttribute(), 0.0f);
+	AbilitySystemComponent->SetNumericAttributeBase(UArenaAmmoSet::GetGrenadesAttribute(), 0.0f);
+	AbilitySystemComponent->SetNumericAttributeBase(UArenaAmmoSet::GetRocketsAttribute(), 0.0f);
+	AbilitySystemComponent->SetNumericAttributeBase(UArenaAmmoSet::GetLightningAttribute(), 0.0f);
+	AbilitySystemComponent->SetNumericAttributeBase(UArenaAmmoSet::GetSlugsAttribute(), 0.0f);
+	AbilitySystemComponent->SetNumericAttributeBase(UArenaAmmoSet::GetCellsAttribute(), 0.0f);
+
+	// Diagnostics: trace GE removals with timing (verbose).
+	if (!bDecayApplied)
+	{
+		AbilitySystemComponent->OnAnyGameplayEffectRemovedDelegate().AddLambda(
+			[World = TWeakObjectPtr<UWorld>(GetWorld())](const FActiveGameplayEffect& Effect)
+		{
+			UE_LOG(LogTemp, Verbose, TEXT("[GE-REMOVED] %s at world=%.1f started=%.1f duration=%.1f"),
+				*GetNameSafe(Effect.Spec.Def), World.IsValid() ? World->GetTimeSeconds() : -1.0f,
+				Effect.StartWorldTime, Effect.GetDuration());
+		});
+	}
+
+	// The 1 Hz over-max decay heartbeat (spawn bonus + Mega drain), once per ASC.
+	if (!bDecayApplied)
+	{
+		const FGameplayEffectSpecHandle Spec = AbilitySystemComponent->MakeOutgoingSpec(
+			UArenaGE_OverMaxDecay::StaticClass(), 1.0f, AbilitySystemComponent->MakeEffectContext());
+		if (Spec.IsValid())
+		{
+			AbilitySystemComponent->ApplyGameplayEffectSpecToSelf(*Spec.Data);
+			bDecayApplied = true;
+		}
+	}
 
 	HealthSet->ResetSpawnState();
 }

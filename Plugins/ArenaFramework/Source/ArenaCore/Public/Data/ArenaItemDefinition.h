@@ -2,10 +2,12 @@
 
 #pragma once
 
+#include "AttributeSet.h"
 #include "Engine/DataAsset.h"
 #include "GameplayTagContainer.h"
 #include "ArenaItemDefinition.generated.h"
 
+class UArenaWeaponDefinition;
 class UGameplayEffect;
 class UStaticMesh;
 class UTexture2D;
@@ -64,6 +66,14 @@ public:
 
 	UPROPERTY(EditDefaultsOnly, Category = "Grant")
 	float StatCap = 100.0f;
+
+	// Ammo boxes: which UArenaAmmoSet attribute Quantity refills (cap 200).
+	UPROPERTY(EditDefaultsOnly, Category = "Grant")
+	FGameplayAttribute AmmoAttribute;
+
+	// Weapon pickups: grants the weapon and tops ammo up to its WeaponPickupAmmo.
+	UPROPERTY(EditDefaultsOnly, Category = "Grant")
+	TSubclassOf<UArenaWeaponDefinition> GrantWeapon;
 
 	// Respawn/pickup announced map-wide (powerups; players time off the sound).
 	UPROPERTY(EditDefaultsOnly, Category = "Feedback")

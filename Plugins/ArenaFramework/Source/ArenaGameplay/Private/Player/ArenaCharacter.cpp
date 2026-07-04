@@ -14,8 +14,12 @@
 #include "Attributes/ArenaHealthSet.h"
 #include "Modes/ArenaGameMode.h"
 #include "Movement/ArenaCharacterMovementComponent.h"
+#include "Attributes/ArenaCombatSet.h"
+#include "Data/ArenaWeaponDefinition.h"
+#include "Kismet/GameplayStatics.h"
 #include "Net/UnrealNetwork.h"
 #include "Player/ArenaPlayerState.h"
+#include "Sound/SoundBase.h"
 #include "Weapons/ArenaGA_Fire.h"
 #include "Weapons/ArenaWeaponComponent.h"
 #include "Weapons/ArenaWeaponDefaults.h"
@@ -44,11 +48,37 @@ AArenaCharacter::AArenaCharacter(const FObjectInitializer& ObjectInitializer)
 	FirstPersonCamera->bUsePawnControlRotation = true;
 
 	WeaponComponent = CreateDefaultSubobject<UArenaWeaponComponent>(TEXT("WeaponComponent"));
+	// Q3 spawn loadout: Gauntlet + Machinegun; everything else comes from pickups.
 	WeaponComponent->DefaultWeapons = {
-		UArenaWD_Machinegun::StaticClass(),
-		UArenaWD_RocketLauncher::StaticClass(),
-		UArenaWD_Railgun::StaticClass()
+		UArenaWD_Gauntlet::StaticClass(),
+		UArenaWD_Machinegun::StaticClass()
 	};
+}
+
+void AArenaCharacter::PlayFireEffects()
+{
+	const UArenaWeaponDefinition* Weapon = WeaponComponent->GetCurrentWeapon();
+	if (Weapon && !Weapon->FireSound.IsNull() && IsLocallyControlled())
+	{
+		UGameplayStatics::PlaySoundAtLocation(this, Weapon->FireSound.LoadSynchronous(), GetActorLocation());
+	}
+	if (HasAuthority())
+	{
+		MulticastFireFX();
+	}
+}
+
+void AArenaCharacter::MulticastFireFX_Implementation()
+{
+	if (IsLocallyControlled())
+	{
+		return; // owner already played the predicted sound
+	}
+	const UArenaWeaponDefinition* Weapon = WeaponComponent->GetCurrentWeapon();
+	if (Weapon && !Weapon->FireSound.IsNull())
+	{
+		UGameplayStatics::PlaySoundAtLocation(this, Weapon->FireSound.LoadSynchronous(), GetActorLocation());
+	}
 }
 
 UAbilitySystemComponent* AArenaCharacter::GetAbilitySystemComponent() const
@@ -99,6 +129,11 @@ void AArenaCharacter::HandleOutOfHealth(AActor* EffectInstigator, AActor* Effect
 	if (const AArenaPlayerState* ArenaPS = GetPlayerState<AArenaPlayerState>())
 	{
 		ArenaPS->GetHealthSet()->OnOutOfHealth.RemoveAll(this);
+		if (SpeedMultiplierHandle.IsValid())
+		{
+			ArenaPS->GetArenaAbilitySystemComponent()->GetGameplayAttributeValueChangeDelegate(
+				UArenaCombatSet::GetSpeedMultiplierAttribute()).Remove(SpeedMultiplierHandle);
+		}
 	}
 
 	bDead = true;
@@ -145,7 +180,28 @@ void AArenaCharacter::InitAbilityActorInfo()
 {
 	if (AArenaPlayerState* ArenaPS = GetPlayerState<AArenaPlayerState>())
 	{
-		ArenaPS->GetArenaAbilitySystemComponent()->InitAbilityActorInfo(ArenaPS, this);
+		UArenaAbilitySystemComponent* ASC = ArenaPS->GetArenaAbilitySystemComponent();
+		ASC->InitAbilityActorInfo(ArenaPS, this);
+
+		if (!SpeedMultiplierHandle.IsValid())
+		{
+			SpeedMultiplierHandle = ASC->GetGameplayAttributeValueChangeDelegate(
+				UArenaCombatSet::GetSpeedMultiplierAttribute())
+				.AddUObject(this, &AArenaCharacter::OnSpeedMultiplierChanged);
+		}
+		if (UArenaCharacterMovementComponent* MoveComp = GetArenaMovementComponent())
+		{
+			MoveComp->ArenaSpeedMultiplier =
+				ASC->GetNumericAttribute(UArenaCombatSet::GetSpeedMultiplierAttribute());
+		}
+	}
+}
+
+void AArenaCharacter::OnSpeedMultiplierChanged(const FOnAttributeChangeData& Data)
+{
+	if (UArenaCharacterMovementComponent* MoveComp = GetArenaMovementComponent())
+	{
+		MoveComp->ArenaSpeedMultiplier = Data.NewValue;
 	}
 }
 

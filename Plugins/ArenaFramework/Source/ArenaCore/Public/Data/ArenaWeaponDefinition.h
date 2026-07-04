@@ -9,6 +9,7 @@
 
 class AActor;
 class UArenaGameplayAbility;
+class USoundBase;
 class UStaticMesh;
 class UTexture2D;
 
@@ -82,6 +83,17 @@ public:
 	UPROPERTY(EditDefaultsOnly, Category = "Projectile", meta = (EditCondition = "!bHitscan"))
 	float ProjectileLifetime = 15.0f;
 
+	// Grenades: gravity (vs Q3's 800-equivalent world gravity), bounce, timed fuse.
+	UPROPERTY(EditDefaultsOnly, Category = "Projectile", meta = (EditCondition = "!bHitscan"))
+	float ProjectileGravityScale = 0.0f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Projectile", meta = (EditCondition = "!bHitscan"))
+	bool bProjectileBounce = false;
+
+	// Seconds until self-detonation; 0 = only on impact.
+	UPROPERTY(EditDefaultsOnly, Category = "Projectile", meta = (EditCondition = "!bHitscan"))
+	float ProjectileFuseTime = 0.0f;
+
 	// Splash ----------------------------------------------------------------
 
 	UPROPERTY(EditDefaultsOnly, Category = "Splash")
@@ -132,4 +144,7 @@ public:
 
 	UPROPERTY(EditDefaultsOnly, Category = "Visuals")
 	TSoftObjectPtr<UTexture2D> Icon;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Feedback")
+	TSoftObjectPtr<USoundBase> FireSound;
 };

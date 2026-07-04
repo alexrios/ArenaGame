@@ -2,6 +2,9 @@
 
 #include "Weapons/ArenaWeaponComponent.h"
 
+#include "AbilitySystemComponent.h"
+#include "AbilitySystemGlobals.h"
+#include "Attributes/ArenaCombatSet.h"
 #include "Data/ArenaWeaponDefinition.h"
 #include "Net/UnrealNetwork.h"
 
@@ -11,35 +14,73 @@ UArenaWeaponComponent::UArenaWeaponComponent()
 	SetIsReplicatedByDefault(true);
 }
 
+void UArenaWeaponComponent::BeginPlay()
+{
+	Super::BeginPlay();
+
+	if (GetOwnerRole() == ROLE_Authority && Weapons.IsEmpty())
+	{
+		Weapons = DefaultWeapons;
+		// Q3 spawns holding the Machinegun, not the Gauntlet: equip the last slot.
+		CurrentWeaponIndex = FMath::Max(0, Weapons.Num() - 1);
+	}
+}
+
 void UArenaWeaponComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(UArenaWeaponComponent, CurrentWeaponIndex);
+	DOREPLIFETIME(UArenaWeaponComponent, Weapons);
 }
 
 const UArenaWeaponDefinition* UArenaWeaponComponent::GetCurrentWeapon() const
 {
-	if (DefaultWeapons.IsValidIndex(CurrentWeaponIndex) && DefaultWeapons[CurrentWeaponIndex])
+	if (Weapons.IsValidIndex(CurrentWeaponIndex) && Weapons[CurrentWeaponIndex])
 	{
-		return DefaultWeapons[CurrentWeaponIndex]->GetDefaultObject<UArenaWeaponDefinition>();
+		return Weapons[CurrentWeaponIndex]->GetDefaultObject<UArenaWeaponDefinition>();
 	}
 	return nullptr;
 }
 
+bool UArenaWeaponComponent::HasWeapon(TSubclassOf<UArenaWeaponDefinition> WeaponClass) const
+{
+	return Weapons.Contains(WeaponClass);
+}
+
+void UArenaWeaponComponent::AddWeapon(TSubclassOf<UArenaWeaponDefinition> WeaponClass, bool bAutoEquip)
+{
+	if (GetOwnerRole() != ROLE_Authority || !WeaponClass || Weapons.Contains(WeaponClass))
+	{
+		return;
+	}
+
+	Weapons.Add(WeaponClass);
+	Weapons.Sort([](const TSubclassOf<UArenaWeaponDefinition>& A, const TSubclassOf<UArenaWeaponDefinition>& B)
+	{
+		return A->GetDefaultObject<UArenaWeaponDefinition>()->WeaponSlot <
+			B->GetDefaultObject<UArenaWeaponDefinition>()->WeaponSlot;
+	});
+
+	if (bAutoEquip)
+	{
+		CurrentWeaponIndex = Weapons.IndexOfByKey(WeaponClass);
+	}
+}
+
 void UArenaWeaponComponent::SelectNextWeapon()
 {
-	SetWeaponIndex((CurrentWeaponIndex + 1) % FMath::Max(DefaultWeapons.Num(), 1));
+	SetWeaponIndex((CurrentWeaponIndex + 1) % FMath::Max(Weapons.Num(), 1));
 }
 
 void UArenaWeaponComponent::SelectPrevWeapon()
 {
-	const int32 Num = FMath::Max(DefaultWeapons.Num(), 1);
+	const int32 Num = FMath::Max(Weapons.Num(), 1);
 	SetWeaponIndex((CurrentWeaponIndex - 1 + Num) % Num);
 }
 
 void UArenaWeaponComponent::SetWeaponIndex(int32 NewIndex)
 {
-	if (!DefaultWeapons.IsValidIndex(NewIndex))
+	if (!Weapons.IsValidIndex(NewIndex))
 	{
 		return;
 	}
@@ -53,7 +94,7 @@ void UArenaWeaponComponent::SetWeaponIndex(int32 NewIndex)
 
 void UArenaWeaponComponent::ServerSetWeaponIndex_Implementation(int32 NewIndex)
 {
-	if (DefaultWeapons.IsValidIndex(NewIndex))
+	if (Weapons.IsValidIndex(NewIndex))
 	{
 		CurrentWeaponIndex = NewIndex;
 	}
@@ -66,7 +107,20 @@ bool UArenaWeaponComponent::CanFire() const
 	{
 		return false;
 	}
-	return GetWorld()->GetTimeSeconds() - LastFireTime >= Weapon->FireInterval;
+
+	// Haste: fire interval / 1.3 (Q3 scales addTime, bg_pmove.c:1701).
+	float Interval = Weapon->FireInterval;
+	if (const UAbilitySystemComponent* ASC =
+		UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(GetOwner()))
+	{
+		const float SpeedMult = ASC->GetNumericAttribute(UArenaCombatSet::GetSpeedMultiplierAttribute());
+		if (SpeedMult > 1.0f)
+		{
+			Interval /= SpeedMult;
+		}
+	}
+
+	return GetWorld()->GetTimeSeconds() - LastFireTime >= Interval;
 }
 
 void UArenaWeaponComponent::NotifyFired()

@@ -141,6 +141,25 @@ make_pickup("Pickup_H25_Pads", (-1500, 0, 60), unreal.ArenaID_Health25)
 make_pickup("Pickup_Shard_Gap0", (600, 1200, 360), unreal.ArenaID_ArmorShard)
 make_pickup("Pickup_Shard_Gap1", (750, 1200, 360), unreal.ArenaID_ArmorShard)
 
+# Weapons (5s respawn) with their ammo boxes (40s) nearby.
+make_pickup("Pickup_W_Rocket", (-500, 0, 60), unreal.ArenaID_WeaponRocketLauncher)
+make_pickup("Pickup_A_Rockets", (-700, 0, 60), unreal.ArenaID_AmmoRockets)
+make_pickup("Pickup_W_Rail", (2500, 1200, 360), unreal.ArenaID_WeaponRailgun)
+make_pickup("Pickup_A_Slugs", (2700, 1200, 360), unreal.ArenaID_AmmoSlugs)
+make_pickup("Pickup_W_Shotgun", (1000, -1200, 60), unreal.ArenaID_WeaponShotgun)
+make_pickup("Pickup_A_Shells", (1200, -1200, 60), unreal.ArenaID_AmmoShells)
+make_pickup("Pickup_W_Grenade", (3000, 0, 60), unreal.ArenaID_WeaponGrenadeLauncher)
+make_pickup("Pickup_A_Grenades", (3200, 0, 60), unreal.ArenaID_AmmoGrenades)
+make_pickup("Pickup_W_Lightning", (-2500, 0, 60), unreal.ArenaID_WeaponLightningGun)
+make_pickup("Pickup_A_Lightning", (-2700, 0, 60), unreal.ArenaID_AmmoLightning)
+make_pickup("Pickup_W_Plasma", (4500, 0, 60), unreal.ArenaID_WeaponPlasmaGun)
+make_pickup("Pickup_A_Cells", (4700, 0, 60), unreal.ArenaID_AmmoCells)
+make_pickup("Pickup_A_Bullets", (0, -600, 60), unreal.ArenaID_AmmoBullets)
+
+# Powerups at the map extremes (120s respawn).
+make_pickup("Pickup_Quad", (5500, 1200, 60), unreal.ArenaID_Quad)
+make_pickup("Pickup_Haste", (-3800, 800, 60), unreal.ArenaID_Haste)
+
 # --- Player starts: spread across the gym so farthest-from-killer selection works --
 for i, (x, y) in enumerate(((0, 0), (250, 250), (-250, -250),
                             (5500, 0), (4500, 1200), (-3800, 1600))):

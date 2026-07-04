@@ -13,6 +13,7 @@ class UCameraComponent;
 class UInputAction;
 class UInputMappingContext;
 struct FInputActionValue;
+struct FOnAttributeChangeData;
 
 /**
  * The one character class for everyone - players and bots, all modes.
@@ -49,9 +50,20 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Arena|Character")
 	UArenaWeaponComponent* GetWeaponComponent() const { return WeaponComponent; }
 
+	// Fire feedback: owner plays immediately (predicted); server multicasts to remotes.
+	void PlayFireEffects();
+
+	UFUNCTION(NetMulticast, Unreliable)
+	void MulticastFireFX();
+
 protected:
 	// Binds the PlayerState-owned ASC to this avatar.
 	void InitAbilityActorInfo();
+
+	// Haste: mirror the SpeedMultiplier attribute into the movement component
+	// on server AND owning client so prediction stays consistent.
+	void OnSpeedMultiplierChanged(const FOnAttributeChangeData& Data);
+	FDelegateHandle SpeedMultiplierHandle;
 
 	// Server: HealthSet ran out of health while this pawn was the avatar.
 	void HandleOutOfHealth(AActor* EffectInstigator, AActor* EffectCauser, const struct FGameplayEffectSpec& Spec);

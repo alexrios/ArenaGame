@@ -32,7 +32,12 @@ public:
 	FGameplayTag DirectModTag;
 	FGameplayTag SplashModTag;
 
+	// Grenade mode: bounce off world, detonate on pawns or when the fuse expires.
+	bool bBounces = false;
+	float FuseTime = 0.0f;
+
 	void SetSpeed(float Speed);
+	void ConfigureBallistics(float GravityScale, bool bInBounces, float InFuseTime);
 
 	UPROPERTY(VisibleAnywhere, Category = "Arena|Projectile")
 	TObjectPtr<USphereComponent> CollisionSphere;
@@ -46,5 +51,13 @@ protected:
 		FVector NormalImpulse, const FHitResult& Hit);
 
 	void Explode(AActor* DirectHitActor, const FVector& Location);
+
+	// Explosion feedback on every machine (sound now; cue/FX pass later).
+	UFUNCTION(NetMulticast, Unreliable)
+	void MulticastExplodeFX(FVector Location);
+
+	void OnFuseExpired();
+
 	bool bExploded = false;
+	FTimerHandle FuseTimerHandle;
 };

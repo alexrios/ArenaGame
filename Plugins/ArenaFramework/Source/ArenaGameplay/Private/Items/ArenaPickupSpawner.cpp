@@ -8,10 +8,13 @@
 #include "Components/SphereComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Data/ArenaItemDefinition.h"
+#include "Data/ArenaWeaponDefinition.h"
 #include "GameFramework/Character.h"
+#include "GameplayEffect.h"
 #include "Net/UnrealNetwork.h"
 #include "Player/ArenaCharacter.h"
 #include "TimerManager.h"
+#include "Weapons/ArenaWeaponComponent.h"
 
 AArenaPickupSpawner::AArenaPickupSpawner()
 {
@@ -124,6 +127,82 @@ bool AArenaPickupSpawner::TryGrant(AActor* Collector) const
 		ASC->ApplyModToAttribute(Attribute, EGameplayModOp::Additive, Amount);
 		UE_LOG(LogTemp, Log, TEXT("[Pickup %s] granted %.0f %s to %s"), *GetName(), Amount,
 			Item->Stat == EArenaPickupStat::Health ? TEXT("health") : TEXT("armor"), *GetNameSafe(Collector));
+		return true;
+	}
+
+	// Ammo boxes: +Quantity, hard cap 200, refuse when full.
+	if (Item->AmmoAttribute.IsValid())
+	{
+		const float Current = ASC->GetNumericAttribute(Item->AmmoAttribute);
+		const float Amount = FMath::Min(Item->Quantity, 200.0f - Current);
+		if (Amount <= 0.0f)
+		{
+			return false;
+		}
+		ASC->ApplyModToAttribute(Item->AmmoAttribute, EGameplayModOp::Additive, Amount);
+		return true;
+	}
+
+	// Weapon pickups: grant the weapon; ammo tops up TO the weapon quantity
+	// (Pickup_Weapon, g_items.c:235-273 FFA rule, min +1 shot).
+	if (Item->GrantWeapon)
+	{
+		const AArenaCharacter* Character = Cast<AArenaCharacter>(Collector);
+		UArenaWeaponComponent* WeaponComp = Character ? Character->GetWeaponComponent() : nullptr;
+		if (!WeaponComp)
+		{
+			return false;
+		}
+
+		const UArenaWeaponDefinition* Weapon = Item->GrantWeapon->GetDefaultObject<UArenaWeaponDefinition>();
+		const bool bHadWeapon = WeaponComp->HasWeapon(Item->GrantWeapon);
+
+		float AmmoGranted = 0.0f;
+		if (Weapon->AmmoAttribute.IsValid())
+		{
+			const float Current = ASC->GetNumericAttribute(Weapon->AmmoAttribute);
+			AmmoGranted = FMath::Max(Weapon->WeaponPickupAmmo - Current, bHadWeapon ? 0.0f : 1.0f);
+			AmmoGranted = FMath::Min(AmmoGranted, 200.0f - Current);
+		}
+
+		if (bHadWeapon && AmmoGranted <= 0.0f)
+		{
+			return false; // owned + full: leave it (Q3)
+		}
+
+		if (AmmoGranted > 0.0f)
+		{
+			ASC->ApplyModToAttribute(Weapon->AmmoAttribute, EGameplayModOp::Additive, AmmoGranted);
+		}
+		if (!bHadWeapon)
+		{
+			WeaponComp->AddWeapon(Item->GrantWeapon);
+		}
+		UE_LOG(LogTemp, Log, TEXT("[Pickup %s] granted weapon %s (+%.0f ammo) to %s"), *GetName(),
+			*Weapon->DisplayName.ToString(), AmmoGranted, *GetNameSafe(Collector));
+		return true;
+	}
+
+	// Powerups etc.: apply the definition's GameplayEffects (duration handled by GAS).
+	if (!Item->GrantedEffects.IsEmpty())
+	{
+		for (const TSubclassOf<UGameplayEffect>& EffectClass : Item->GrantedEffects)
+		{
+			if (EffectClass)
+			{
+				const FGameplayEffectSpecHandle Spec =
+					ASC->MakeOutgoingSpec(EffectClass, 1.0f, ASC->MakeEffectContext());
+				if (Spec.IsValid())
+				{
+					const FActiveGameplayEffectHandle Handle = ASC->ApplyGameplayEffectSpecToSelf(*Spec.Data);
+					UE_LOG(LogTemp, Verbose, TEXT("[Pickup %s] effect %s -> valid=%d applied=%d dur=%.1f"),
+						*GetName(), *EffectClass->GetName(), Handle.IsValid(),
+						Handle.WasSuccessfullyApplied(), Spec.Data->GetDuration());
+				}
+			}
+		}
+		UE_LOG(LogTemp, Log, TEXT("[Pickup %s] applied %d effect(s) to %s"), *GetName(),
+			Item->GrantedEffects.Num(), *GetNameSafe(Collector));
 		return true;
 	}
 

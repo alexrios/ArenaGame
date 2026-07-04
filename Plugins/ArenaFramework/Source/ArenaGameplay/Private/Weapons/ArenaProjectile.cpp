@@ -9,6 +9,8 @@
 #include "GameFramework/ProjectileMovementComponent.h"
 #include "Kismet/GameplayStatics.h"
 #include "Player/ArenaCharacter.h"
+#include "Sound/SoundBase.h"
+#include "TimerManager.h"
 
 AArenaProjectile::AArenaProjectile()
 {
@@ -36,6 +38,31 @@ void AArenaProjectile::SetSpeed(float Speed)
 	ProjectileMovement->Velocity = GetActorForwardVector() * Speed;
 }
 
+void AArenaProjectile::ConfigureBallistics(float GravityScale, bool bInBounces, float InFuseTime)
+{
+	ProjectileMovement->ProjectileGravityScale = GravityScale;
+	bBounces = bInBounces;
+	FuseTime = InFuseTime;
+
+	if (bBounces)
+	{
+		// Q3 grenade: bounce x0.65, rests when slow (g_missile.c:44-51).
+		ProjectileMovement->bShouldBounce = true;
+		ProjectileMovement->Bounciness = 0.65f;
+		ProjectileMovement->BounceVelocityStopSimulatingThreshold = 125.0f; // 40 qu/s
+	}
+
+	if (HasAuthority() && FuseTime > 0.0f)
+	{
+		GetWorldTimerManager().SetTimer(FuseTimerHandle, this, &AArenaProjectile::OnFuseExpired, FuseTime, false);
+	}
+}
+
+void AArenaProjectile::OnFuseExpired()
+{
+	Explode(nullptr, GetActorLocation());
+}
+
 void AArenaProjectile::PostInitializeComponents()
 {
 	Super::PostInitializeComponents();
@@ -49,10 +76,18 @@ void AArenaProjectile::PostInitializeComponents()
 void AArenaProjectile::OnHit(UPrimitiveComponent* HitComponent, AActor* OtherActor, UPrimitiveComponent* OtherComp,
 	FVector NormalImpulse, const FHitResult& Hit)
 {
-	if (HasAuthority())
+	if (!HasAuthority())
 	{
-		Explode(OtherActor, Hit.ImpactPoint);
+		return;
 	}
+
+	// Grenades bounce off the world and only contact-detonate on characters.
+	if (bBounces && !Cast<ACharacter>(OtherActor))
+	{
+		return;
+	}
+
+	Explode(OtherActor, Hit.ImpactPoint);
 }
 
 void AArenaProjectile::Explode(AActor* DirectHitActor, const FVector& Location)
@@ -115,6 +150,17 @@ void AArenaProjectile::Explode(AActor* DirectHitActor, const FVector& Location)
 		}
 	}
 
-	// TODO(M3): explosion GameplayCue (FX/sound/decal).
+	MulticastExplodeFX(Location);
 	Destroy();
+}
+
+void AArenaProjectile::MulticastExplodeFX_Implementation(FVector Location)
+{
+	// Placeholder feedback until the GameplayCue/Niagara pass: pitched-down shot.
+	static const FSoftObjectPath ExplosionSoundPath(
+		TEXT("/Game/Weapons/GrenadeLauncher/Audio/FirstPersonTemplateWeaponFire02.FirstPersonTemplateWeaponFire02"));
+	if (USoundBase* Sound = Cast<USoundBase>(ExplosionSoundPath.TryLoad()))
+	{
+		UGameplayStatics::PlaySoundAtLocation(this, Sound, Location, 1.0f, 0.4f);
+	}
 }

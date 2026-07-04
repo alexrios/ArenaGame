@@ -31,15 +31,24 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Arena|Weapons")
 	void SelectPrevWeapon();
 
-	// Refire gate: shared by predicted client and authoritative server checks.
+	// Refire gate (Q3 addTime; Haste divides the interval by the SpeedMultiplier).
 	bool CanFire() const;
 	void NotifyFired();
 
-	// Weapons granted at spawn until pickups land (M2b/M3).
+	// Server: grant a weapon (map pickup). Auto-equips it (cg_autoswitch default).
+	void AddWeapon(TSubclassOf<UArenaWeaponDefinition> WeaponClass, bool bAutoEquip = true);
+	bool HasWeapon(TSubclassOf<UArenaWeaponDefinition> WeaponClass) const;
+
+	// Spawn loadout (Q3: Gauntlet + Machinegun).
 	UPROPERTY(EditDefaultsOnly, Category = "Arena|Weapons")
 	TArray<TSubclassOf<UArenaWeaponDefinition>> DefaultWeapons;
 
 protected:
+	virtual void BeginPlay() override;
+
+	// Owned weapons at runtime, sorted by WeaponSlot (Q3 weapon order).
+	UPROPERTY(Replicated)
+	TArray<TSubclassOf<UArenaWeaponDefinition>> Weapons;
 	UFUNCTION(Server, Reliable)
 	void ServerSetWeaponIndex(int32 NewIndex);
 

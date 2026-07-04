@@ -45,6 +45,9 @@ public:
 	bool bHasDeathLocation = false;
 
 private:
+	bool bDecayApplied = false;
+
+private:
 	UPROPERTY(VisibleAnywhere, Category = "Arena|PlayerState")
 	TObjectPtr<UArenaAbilitySystemComponent> AbilitySystemComponent;
 

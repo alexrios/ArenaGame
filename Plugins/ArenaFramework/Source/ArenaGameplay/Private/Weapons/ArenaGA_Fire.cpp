@@ -74,8 +74,7 @@ void UArenaGA_Fire::ActivateAbility(const FGameplayAbilitySpecHandle Handle,
 	const UArenaWeaponDefinition* Weapon = Weapons->GetCurrentWeapon();
 
 	Weapons->NotifyFired();
-
-	// TODO(M3): muzzle GameplayCue here (both predicted client and server).
+	Character->PlayFireEffects(); // predicted locally; server multicasts to remotes
 
 	if (HasAuthority(&ActivationInfo))
 	{
@@ -161,8 +160,10 @@ void UArenaGA_Fire::FireProjectile(AArenaCharacter* Character, const UArenaWeapo
 		Projectile->SplashDamage = Weapon->SplashDamage;
 		Projectile->SplashRadius = Weapon->SplashRadius;
 		Projectile->DirectModTag = Weapon->ModTag;
-		Projectile->SplashModTag = Weapon->ModTag; // per-weapon splash MODs land in M3
+		Projectile->SplashModTag = Weapon->ModTag;
 		Projectile->SetLifeSpan(Weapon->ProjectileLifetime);
 		Projectile->SetSpeed(Weapon->ProjectileSpeed);
+		Projectile->ConfigureBallistics(Weapon->ProjectileGravityScale,
+			Weapon->bProjectileBounce, Weapon->ProjectileFuseTime);
 	}
 }

@@ -34,3 +34,43 @@ class ARENAGAMEPLAY_API UArenaWD_Railgun : public UArenaWeaponDefinition
 public:
 	UArenaWD_Railgun();
 };
+
+UCLASS()
+class ARENAGAMEPLAY_API UArenaWD_Gauntlet : public UArenaWeaponDefinition
+{
+	GENERATED_BODY()
+public:
+	UArenaWD_Gauntlet();
+};
+
+UCLASS()
+class ARENAGAMEPLAY_API UArenaWD_Shotgun : public UArenaWeaponDefinition
+{
+	GENERATED_BODY()
+public:
+	UArenaWD_Shotgun();
+};
+
+UCLASS()
+class ARENAGAMEPLAY_API UArenaWD_GrenadeLauncher : public UArenaWeaponDefinition
+{
+	GENERATED_BODY()
+public:
+	UArenaWD_GrenadeLauncher();
+};
+
+UCLASS()
+class ARENAGAMEPLAY_API UArenaWD_LightningGun : public UArenaWeaponDefinition
+{
+	GENERATED_BODY()
+public:
+	UArenaWD_LightningGun();
+};
+
+UCLASS()
+class ARENAGAMEPLAY_API UArenaWD_PlasmaGun : public UArenaWeaponDefinition
+{
+	GENERATED_BODY()
+public:
+	UArenaWD_PlasmaGun();
+};
