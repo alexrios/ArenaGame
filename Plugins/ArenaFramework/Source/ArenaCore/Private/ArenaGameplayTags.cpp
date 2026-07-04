@@ -35,6 +35,7 @@ namespace ArenaGameplayTags
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Damage_NoArmor, "Arena.Damage.NoArmor", "Armor does not absorb this damage (falling/telefrag/hurt triggers).");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Damage_Radial, "Arena.Damage.Radial", "Splash/radial damage (BattleSuit negates).");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Damage_NoProtection, "Arena.Damage.NoProtection", "Bypasses all protection (void kill volumes, telefrag).");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Damage_Environmental, "Arena.Damage.Environmental", "World damage (lava/falling/drowning): no self-damage halving, no knockback (Q3 attacker=world).");
 
 	// --- SetByCaller data ---
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Data_Damage, "Arena.Data.Damage", "SetByCaller magnitude: base damage.");

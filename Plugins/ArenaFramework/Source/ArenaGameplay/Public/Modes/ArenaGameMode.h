@@ -3,6 +3,7 @@
 #pragma once
 
 #include "GameFramework/GameMode.h"
+#include "GameplayTagContainer.h"
 #include "ArenaGameMode.generated.h"
 
 /**
@@ -18,4 +19,18 @@ class ARENAGAMEPLAY_API AArenaGameMode : public AGameMode
 
 public:
 	AArenaGameMode(const FObjectInitializer& ObjectInitializer = FObjectInitializer::Get());
+
+	/**
+	 * Central kill funnel (replaces Q3's scattered g_gametype branches).
+	 * ModTags carries the Arena.Damage.Mod.* means-of-death for the kill feed.
+	 * Scoring lands in M4; for now: log + schedule respawn.
+	 */
+	virtual void PlayerKilled(AController* VictimController, AActor* Killer, const FGameplayTagContainer& ModTags);
+
+protected:
+	void RespawnPlayer(AController* Controller);
+
+	// Simple auto-respawn until fire-to-respawn (Q3: min 1.7s, forced at g_forcerespawn).
+	UPROPERTY(EditDefaultsOnly, Category = "Arena|Match")
+	float RespawnDelay = 3.0f;
 };

@@ -2,6 +2,7 @@
 
 #include "Attributes/ArenaHealthSet.h"
 
+#include "GameplayEffectExtension.h"
 #include "Net/UnrealNetwork.h"
 
 UArenaHealthSet::UArenaHealthSet()
@@ -33,6 +34,38 @@ void UArenaHealthSet::PreAttributeBaseChange(const FGameplayAttribute& Attribute
 {
 	Super::PreAttributeBaseChange(Attribute, NewValue);
 	ClampAttribute(Attribute, NewValue);
+}
+
+void UArenaHealthSet::PostGameplayEffectExecute(const FGameplayEffectModCallbackData& Data)
+{
+	Super::PostGameplayEffectExecute(Data);
+
+	if (Data.EvaluatedData.Attribute == GetIncomingDamageAttribute())
+	{
+		const float Damage = GetIncomingDamage();
+		SetIncomingDamage(0.0f);
+
+		if (Damage > 0.0f)
+		{
+			// Q3 clamps corpse health at -999; gib below GIB_HEALTH -40 (M-later cue).
+			SetHealth(FMath::Clamp(GetHealth() - Damage, 0.0f, 2.0f * GetMaxHealth()));
+
+			if (GetHealth() <= 0.0f && !bOutOfHealth)
+			{
+				bOutOfHealth = true;
+				const FGameplayEffectContextHandle& Context = Data.EffectSpec.GetEffectContext();
+				OnOutOfHealth.Broadcast(
+					Context.GetOriginalInstigator(), Context.GetEffectCauser(), Data.EffectSpec);
+			}
+		}
+	}
+	else if (Data.EvaluatedData.Attribute == GetHealthAttribute())
+	{
+		if (GetHealth() > 0.0f)
+		{
+			bOutOfHealth = false; // revived/respawned
+		}
+	}
 }
 
 void UArenaHealthSet::ClampAttribute(const FGameplayAttribute& Attribute, float& NewValue) const

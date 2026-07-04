@@ -48,6 +48,10 @@
 			"Enabled": true
 		},
 		{
+			"Name": "LiveCodingToolset",
+			"Enabled": true
+		},
+		{
 			"Name": "ScriptableToolsEditorMode",
 			"Enabled": true
 		},

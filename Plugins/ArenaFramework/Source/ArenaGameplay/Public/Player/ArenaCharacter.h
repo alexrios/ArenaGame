@@ -40,10 +40,26 @@ public:
 	virtual void OnRep_PlayerState() override;
 
 	virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+
+	UFUNCTION(BlueprintPure, Category = "Arena|Character")
+	bool IsDead() const { return bDead; }
 
 protected:
 	// Binds the PlayerState-owned ASC to this avatar.
 	void InitAbilityActorInfo();
+
+	// Server: HealthSet ran out of health while this pawn was the avatar.
+	void HandleOutOfHealth(AActor* EffectInstigator, AActor* EffectCauser, const struct FGameplayEffectSpec& Spec);
+
+	UFUNCTION()
+	void OnRep_Dead();
+
+	// Cosmetic death (runs on every machine): ragdoll, show own corpse.
+	void PlayDeathEffects();
+
+	UPROPERTY(ReplicatedUsing = OnRep_Dead)
+	bool bDead = false;
 
 	// Builds the transient default input actions + mapping context (no assets needed).
 	void BuildDefaultInput();

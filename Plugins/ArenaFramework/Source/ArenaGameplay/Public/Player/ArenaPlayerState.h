@@ -33,6 +33,13 @@ public:
 	const UArenaCombatSet* GetCombatSet() const { return CombatSet; }
 	const UArenaAmmoSet* GetAmmoSet() const { return AmmoSet; }
 
+	/**
+	 * Server: reset attributes for a fresh life. Q3 spawns at MaxHealth+25
+	 * (decays back to 100 once the periodic decay GE lands in M3), armor 0.
+	 * TODO(M2b): replace with GE_Arena_Reset so it goes through the GE pipeline.
+	 */
+	void ResetSpawnAttributes();
+
 private:
 	UPROPERTY(VisibleAnywhere, Category = "Arena|PlayerState")
 	TObjectPtr<UArenaAbilitySystemComponent> AbilitySystemComponent;

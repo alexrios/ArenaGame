@@ -24,3 +24,20 @@ UAbilitySystemComponent* AArenaPlayerState::GetAbilitySystemComponent() const
 {
 	return GetArenaAbilitySystemComponent();
 }
+
+void AArenaPlayerState::ResetSpawnAttributes()
+{
+	if (!HasAuthority() || !AbilitySystemComponent)
+	{
+		return;
+	}
+
+	AbilitySystemComponent->SetNumericAttributeBase(
+		UArenaHealthSet::GetMaxHealthAttribute(), 100.0f);
+	AbilitySystemComponent->SetNumericAttributeBase(
+		UArenaHealthSet::GetHealthAttribute(), 125.0f); // g_client.c: maxhealth + 25
+	AbilitySystemComponent->SetNumericAttributeBase(
+		UArenaHealthSet::GetArmorAttribute(), 0.0f);
+
+	HealthSet->ResetSpawnState();
+}

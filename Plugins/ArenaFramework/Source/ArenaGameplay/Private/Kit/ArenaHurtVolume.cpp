@@ -2,6 +2,9 @@
 
 #include "Kit/ArenaHurtVolume.h"
 
+#include "AbilitySystemGlobals.h"
+#include "Abilities/ArenaDamageEffects.h"
+#include "ArenaGameplayTags.h"
 #include "Components/BoxComponent.h"
 #include "GameFramework/Character.h"
 #include "TimerManager.h"
@@ -26,13 +29,23 @@ void AArenaHurtVolume::NotifyActorBeginOverlap(AActor* OtherActor)
 		return;
 	}
 
-	Victims.AddUnique(OtherActor);
+	// Animated skeletal meshes thrash per-bone Begin/End overlaps; only the
+	// actor's FIRST entry counts, or the immediate tick below re-fires per bone.
+	if (Victims.Contains(OtherActor))
+	{
+		return;
+	}
+	Victims.Add(OtherActor);
+	UE_LOG(LogTemp, Verbose, TEXT("[HurtVolume %s] BEGIN %s (victims=%d)"), *GetName(), *GetNameSafe(OtherActor), Victims.Num());
 
 	if (bInstantKill)
 	{
-		// TODO(M2): apply lethal GE with Arena.Damage.NoProtection + MOD_TRIGGER_HURT.
-		UE_LOG(LogTemp, Log, TEXT("[ArenaHurtVolume] %s entered kill volume %s (instant kill pending M2 damage pipeline)"),
-			*GetNameSafe(OtherActor), *GetName());
+		// Void volumes: bypass everything (Q3 dmg 9999 + DAMAGE_NO_PROTECTION).
+		FGameplayTagContainer DamageTags;
+		DamageTags.AddTag(ArenaGameplayTags::Damage_NoProtection);
+		UArenaCombatStatics::ApplyArenaDamage(
+			UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(OtherActor),
+			nullptr, 100000.0f, ArenaGameplayTags::Mod_TriggerHurt, DamageTags);
 		return;
 	}
 
@@ -52,7 +65,15 @@ void AArenaHurtVolume::NotifyActorEndOverlap(AActor* OtherActor)
 		return;
 	}
 
+	// Per-bone End events fire while the actor is still inside; only release the
+	// victim when no component overlap remains.
+	if (TriggerVolume->IsOverlappingActor(OtherActor))
+	{
+		return;
+	}
+
 	Victims.Remove(OtherActor);
+	UE_LOG(LogTemp, Verbose, TEXT("[HurtVolume %s] END %s (victims=%d)"), *GetName(), *GetNameSafe(OtherActor), Victims.Num());
 	if (Victims.IsEmpty())
 	{
 		GetWorldTimerManager().ClearTimer(HurtTimerHandle);
@@ -63,10 +84,14 @@ void AArenaHurtVolume::HurtTick()
 {
 	Victims.RemoveAll([](const AActor* Actor) { return !IsValid(Actor); });
 
+	FGameplayTagContainer DamageTags;
+	DamageTags.AddTag(ArenaGameplayTags::Damage_NoArmor); // Q3 hurt triggers bypass armor
+
 	for (AActor* Victim : Victims)
 	{
-		// TODO(M2): apply damage GE (Arena.Damage.NoArmor per Q3 trigger_hurt).
-		UE_LOG(LogTemp, Log, TEXT("[ArenaHurtVolume] %s takes %.0f damage from %s (GE application pending M2)"),
-			*GetNameSafe(Victim), DamagePerTick, *GetName());
+		UE_LOG(LogTemp, Verbose, TEXT("[HurtVolume %s] TICK -> %s"), *GetName(), *GetNameSafe(Victim));
+		UArenaCombatStatics::ApplyArenaDamage(
+			UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(Victim),
+			nullptr, DamagePerTick, ArenaGameplayTags::Mod_TriggerHurt, DamageTags);
 	}
 }

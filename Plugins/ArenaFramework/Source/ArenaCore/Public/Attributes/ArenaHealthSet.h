@@ -30,6 +30,17 @@ public:
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 	virtual void PreAttributeChange(const FGameplayAttribute& Attribute, float& NewValue) override;
 	virtual void PreAttributeBaseChange(const FGameplayAttribute& Attribute, float& NewValue) const override;
+	virtual void PostGameplayEffectExecute(const FGameplayEffectModCallbackData& Data) override;
+
+	// Server-only: fired once when Health reaches 0. Instigator/causer from the
+	// killing effect context; the character/game mode drive death + scoring off this.
+	DECLARE_MULTICAST_DELEGATE_ThreeParams(FArenaOutOfHealthDelegate,
+		AActor* /*EffectInstigator*/, AActor* /*EffectCauser*/, const FGameplayEffectSpec& /*Spec*/);
+	mutable FArenaOutOfHealthDelegate OnOutOfHealth;
+
+	// Respawn attribute resets bypass the GE pipeline (direct base sets), so the
+	// death latch is cleared explicitly. Replaced by GE_Arena_Reset later.
+	void ResetSpawnState() const { bOutOfHealth = false; }
 
 protected:
 	UFUNCTION()
@@ -62,4 +73,7 @@ private:
 	// Meta attribute: damage funnel written by the damage execution. Never replicated.
 	UPROPERTY(BlueprintReadOnly, Category = "Arena|Health", meta = (AllowPrivateAccess = "true"))
 	FGameplayAttributeData IncomingDamage;
+
+	// Guards OnOutOfHealth against double-fire; reset when health rises above 0 (respawn).
+	mutable bool bOutOfHealth = false;
 };

@@ -11,7 +11,10 @@
 #include "InputActionValue.h"
 #include "InputMappingContext.h"
 #include "InputModifiers.h"
+#include "Attributes/ArenaHealthSet.h"
+#include "Modes/ArenaGameMode.h"
 #include "Movement/ArenaCharacterMovementComponent.h"
+#include "Net/UnrealNetwork.h"
 #include "Player/ArenaPlayerState.h"
 
 AArenaCharacter::AArenaCharacter(const FObjectInitializer& ObjectInitializer)
@@ -49,10 +52,70 @@ UArenaCharacterMovementComponent* AArenaCharacter::GetArenaMovementComponent() c
 	return Cast<UArenaCharacterMovementComponent>(GetCharacterMovement());
 }
 
+void AArenaCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME(AArenaCharacter, bDead);
+}
+
 void AArenaCharacter::PossessedBy(AController* NewController)
 {
 	Super::PossessedBy(NewController);
 	InitAbilityActorInfo();
+
+	// Server: fresh life - reset spawn attributes and watch for death.
+	if (AArenaPlayerState* ArenaPS = GetPlayerState<AArenaPlayerState>())
+	{
+		ArenaPS->ResetSpawnAttributes();
+		ArenaPS->GetHealthSet()->OnOutOfHealth.AddUObject(this, &AArenaCharacter::HandleOutOfHealth);
+	}
+}
+
+void AArenaCharacter::HandleOutOfHealth(AActor* EffectInstigator, AActor* EffectCauser, const FGameplayEffectSpec& Spec)
+{
+	if (bDead || !HasAuthority())
+	{
+		return;
+	}
+
+	// This pawn's life is over; stop listening (a fresh pawn re-binds on respawn).
+	if (const AArenaPlayerState* ArenaPS = GetPlayerState<AArenaPlayerState>())
+	{
+		ArenaPS->GetHealthSet()->OnOutOfHealth.RemoveAll(this);
+	}
+
+	bDead = true;
+	PlayDeathEffects(); // listen server plays locally; clients via OnRep_Dead
+
+	if (AArenaGameMode* GameMode = GetWorld()->GetAuthGameMode<AArenaGameMode>())
+	{
+		GameMode->PlayerKilled(GetController(), EffectInstigator, Spec.GetDynamicAssetTags());
+	}
+
+	DetachFromControllerPendingDestroy();
+	SetLifeSpan(10.0f); // corpse despawn
+}
+
+void AArenaCharacter::OnRep_Dead()
+{
+	if (bDead)
+	{
+		PlayDeathEffects();
+	}
+}
+
+void AArenaCharacter::PlayDeathEffects()
+{
+	GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	GetCharacterMovement()->StopMovementImmediately();
+	GetCharacterMovement()->DisableMovement();
+
+	USkeletalMeshComponent* Body = GetMesh();
+	Body->SetOwnerNoSee(false); // you get to see your own corpse (Q3 death cam vibe)
+	Body->SetCollisionProfileName(TEXT("Ragdoll"));
+	Body->SetSimulatePhysics(true);
+
+	// TODO(M3): death GameplayCue (sound/gib at health <= -40), death-cam toward killer.
 }
 
 void AArenaCharacter::OnRep_PlayerState()
