@@ -39,5 +39,11 @@ void AArenaPlayerState::ResetSpawnAttributes()
 	AbilitySystemComponent->SetNumericAttributeBase(
 		UArenaHealthSet::GetArmorAttribute(), 0.0f);
 
+	// Q3 spawn loadout: MG 100 rounds. Rockets/slugs are a temporary test loadout
+	// until weapon/ammo pickups land (M2b) - Q3 spawns with MG + Gauntlet only.
+	AbilitySystemComponent->SetNumericAttributeBase(UArenaAmmoSet::GetBulletsAttribute(), 100.0f);
+	AbilitySystemComponent->SetNumericAttributeBase(UArenaAmmoSet::GetRocketsAttribute(), 10.0f);
+	AbilitySystemComponent->SetNumericAttributeBase(UArenaAmmoSet::GetSlugsAttribute(), 10.0f);
+
 	HealthSet->ResetSpawnState();
 }

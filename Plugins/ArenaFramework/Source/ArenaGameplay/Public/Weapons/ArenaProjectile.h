@@ -1,0 +1,50 @@
+// ArenaFramework
+
+#pragma once
+
+#include "GameFramework/Actor.h"
+#include "GameplayTagContainer.h"
+#include "ArenaProjectile.generated.h"
+
+class UProjectileMovementComponent;
+class USphereComponent;
+
+/**
+ * Q3-style missile (g_missile.c): tiny sphere (Q3 point-traces; ~5 uu keeps gap
+ * behavior identical), linear flight, direct-hit damage + radial falloff splash
+ * `dmg x (1 - dist/radius)` with the +75 uu Z-lift knockback that pops targets
+ * airborne. Radial includes the shooter - that IS the rocket jump.
+ */
+UCLASS()
+class ARENAGAMEPLAY_API AArenaProjectile : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	AArenaProjectile();
+
+	virtual void PostInitializeComponents() override;
+
+	// Set by the fire ability at spawn (server), before FinishSpawning.
+	float DirectDamage = 100.0f;
+	float SplashDamage = 100.0f;
+	float SplashRadius = 375.0f;
+	FGameplayTag DirectModTag;
+	FGameplayTag SplashModTag;
+
+	void SetSpeed(float Speed);
+
+	UPROPERTY(VisibleAnywhere, Category = "Arena|Projectile")
+	TObjectPtr<USphereComponent> CollisionSphere;
+
+	UPROPERTY(VisibleAnywhere, Category = "Arena|Projectile")
+	TObjectPtr<UProjectileMovementComponent> ProjectileMovement;
+
+protected:
+	UFUNCTION()
+	void OnHit(UPrimitiveComponent* HitComponent, AActor* OtherActor, UPrimitiveComponent* OtherComp,
+		FVector NormalImpulse, const FHitResult& Hit);
+
+	void Explode(AActor* DirectHitActor, const FVector& Location);
+	bool bExploded = false;
+};

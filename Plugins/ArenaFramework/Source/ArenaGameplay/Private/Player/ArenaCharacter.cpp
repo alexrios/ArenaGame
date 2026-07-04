@@ -16,6 +16,9 @@
 #include "Movement/ArenaCharacterMovementComponent.h"
 #include "Net/UnrealNetwork.h"
 #include "Player/ArenaPlayerState.h"
+#include "Weapons/ArenaGA_Fire.h"
+#include "Weapons/ArenaWeaponComponent.h"
+#include "Weapons/ArenaWeaponDefaults.h"
 
 AArenaCharacter::AArenaCharacter(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer.SetDefaultSubobjectClass<UArenaCharacterMovementComponent>(ACharacter::CharacterMovementComponentName))
@@ -39,6 +42,13 @@ AArenaCharacter::AArenaCharacter(const FObjectInitializer& ObjectInitializer)
 	FirstPersonCamera->SetupAttachment(GetCapsuleComponent());
 	FirstPersonCamera->SetRelativeLocation(FVector(0.0f, 0.0f, BaseEyeHeight));
 	FirstPersonCamera->bUsePawnControlRotation = true;
+
+	WeaponComponent = CreateDefaultSubobject<UArenaWeaponComponent>(TEXT("WeaponComponent"));
+	WeaponComponent->DefaultWeapons = {
+		UArenaWD_Machinegun::StaticClass(),
+		UArenaWD_RocketLauncher::StaticClass(),
+		UArenaWD_Railgun::StaticClass()
+	};
 }
 
 UAbilitySystemComponent* AArenaCharacter::GetAbilitySystemComponent() const
@@ -68,6 +78,13 @@ void AArenaCharacter::PossessedBy(AController* NewController)
 	{
 		ArenaPS->ResetSpawnAttributes();
 		ArenaPS->GetHealthSet()->OnOutOfHealth.AddUObject(this, &AArenaCharacter::HandleOutOfHealth);
+
+		// Grant the fire ability once per ASC (it survives respawns on the PlayerState).
+		UArenaAbilitySystemComponent* ASC = ArenaPS->GetArenaAbilitySystemComponent();
+		if (!ASC->FindAbilitySpecFromClass(UArenaGA_Fire::StaticClass()))
+		{
+			ASC->GiveAbility(FGameplayAbilitySpec(UArenaGA_Fire::StaticClass(), 1, INDEX_NONE, this));
+		}
 	}
 }
 
@@ -155,6 +172,9 @@ void AArenaCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComp
 	Input->BindAction(JumpAction, ETriggerEvent::Completed, this, &ACharacter::StopJumping);
 	Input->BindAction(CrouchAction, ETriggerEvent::Started, this, &AArenaCharacter::Input_CrouchStart);
 	Input->BindAction(CrouchAction, ETriggerEvent::Completed, this, &AArenaCharacter::Input_CrouchStop);
+	Input->BindAction(FireAction, ETriggerEvent::Triggered, this, &AArenaCharacter::Input_Fire);
+	Input->BindAction(NextWeaponAction, ETriggerEvent::Started, this, &AArenaCharacter::Input_NextWeapon);
+	Input->BindAction(PrevWeaponAction, ETriggerEvent::Started, this, &AArenaCharacter::Input_PrevWeapon);
 }
 
 void AArenaCharacter::BuildDefaultInput()
@@ -214,6 +234,39 @@ void AArenaCharacter::BuildDefaultInput()
 	DefaultInputContext->MapKey(JumpAction, EKeys::SpaceBar);
 	DefaultInputContext->MapKey(CrouchAction, EKeys::LeftControl);
 	DefaultInputContext->MapKey(CrouchAction, EKeys::C);
+
+	FireAction = NewObject<UInputAction>(this, TEXT("IA_Arena_Fire"));
+	FireAction->ValueType = EInputActionValueType::Boolean;
+	DefaultInputContext->MapKey(FireAction, EKeys::LeftMouseButton);
+
+	NextWeaponAction = NewObject<UInputAction>(this, TEXT("IA_Arena_NextWeapon"));
+	NextWeaponAction->ValueType = EInputActionValueType::Boolean;
+	DefaultInputContext->MapKey(NextWeaponAction, EKeys::MouseScrollUp);
+	DefaultInputContext->MapKey(NextWeaponAction, EKeys::E);
+
+	PrevWeaponAction = NewObject<UInputAction>(this, TEXT("IA_Arena_PrevWeapon"));
+	PrevWeaponAction->ValueType = EInputActionValueType::Boolean;
+	DefaultInputContext->MapKey(PrevWeaponAction, EKeys::MouseScrollDown);
+	DefaultInputContext->MapKey(PrevWeaponAction, EKeys::Q);
+}
+
+void AArenaCharacter::Input_Fire(const FInputActionValue& Value)
+{
+	if (UAbilitySystemComponent* ASC = GetAbilitySystemComponent())
+	{
+		// Triggered fires every held frame; the ability's refire gate does the pacing.
+		ASC->TryActivateAbilityByClass(UArenaGA_Fire::StaticClass());
+	}
+}
+
+void AArenaCharacter::Input_NextWeapon(const FInputActionValue& Value)
+{
+	WeaponComponent->SelectNextWeapon();
+}
+
+void AArenaCharacter::Input_PrevWeapon(const FInputActionValue& Value)
+{
+	WeaponComponent->SelectPrevWeapon();
 }
 
 void AArenaCharacter::Input_Move(const FInputActionValue& Value)

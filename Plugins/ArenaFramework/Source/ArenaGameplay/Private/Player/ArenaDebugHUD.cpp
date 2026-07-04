@@ -4,10 +4,13 @@
 
 #include "Abilities/ArenaAbilitySystemComponent.h"
 #include "Attributes/ArenaHealthSet.h"
+#include "Data/ArenaWeaponDefinition.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "GameFramework/Pawn.h"
+#include "Player/ArenaCharacter.h"
 #include "Player/ArenaPlayerState.h"
+#include "Weapons/ArenaWeaponComponent.h"
 
 void AArenaDebugHUD::DrawHUD()
 {
@@ -51,6 +54,24 @@ void AArenaDebugHUD::DrawHUD()
 				GEngine->GetLargeFont(), HealthColor);
 			Status.EnableShadow(FLinearColor::Black);
 			Canvas->DrawItem(Status);
+
+			// Current weapon + ammo (right of the status cluster).
+			if (const AArenaCharacter* Character = Cast<AArenaCharacter>(Pawn))
+			{
+				if (const UArenaWeaponDefinition* Weapon = Character->GetWeaponComponent()->GetCurrentWeapon())
+				{
+					const float Ammo = Weapon->AmmoAttribute.IsValid()
+						? ASC->GetNumericAttribute(Weapon->AmmoAttribute) : -1.0f;
+					const FString AmmoText = Ammo >= 0.0f
+						? FString::Printf(TEXT("%s  %3.0f"), *Weapon->DisplayName.ToString(), Ammo)
+						: Weapon->DisplayName.ToString();
+
+					FCanvasTextItem WeaponItem(FVector2D(Canvas->SizeX * 0.5f + 60.0f, Canvas->SizeY - 100.0f),
+						FText::FromString(AmmoText), GEngine->GetLargeFont(), FLinearColor::White);
+					WeaponItem.EnableShadow(FLinearColor::Black);
+					Canvas->DrawItem(WeaponItem);
+				}
+			}
 		}
 	}
 }

@@ -8,6 +8,7 @@
 
 class UArenaAbilitySystemComponent;
 class UArenaCharacterMovementComponent;
+class UArenaWeaponComponent;
 class UCameraComponent;
 class UInputAction;
 class UInputMappingContext;
@@ -45,6 +46,9 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Arena|Character")
 	bool IsDead() const { return bDead; }
 
+	UFUNCTION(BlueprintPure, Category = "Arena|Character")
+	UArenaWeaponComponent* GetWeaponComponent() const { return WeaponComponent; }
+
 protected:
 	// Binds the PlayerState-owned ASC to this avatar.
 	void InitAbilityActorInfo();
@@ -68,6 +72,12 @@ protected:
 	void Input_Look(const FInputActionValue& Value);
 	void Input_CrouchStart(const FInputActionValue& Value);
 	void Input_CrouchStop(const FInputActionValue& Value);
+	void Input_Fire(const FInputActionValue& Value);
+	void Input_NextWeapon(const FInputActionValue& Value);
+	void Input_PrevWeapon(const FInputActionValue& Value);
+
+	UPROPERTY(VisibleAnywhere, Category = "Arena|Weapons")
+	TObjectPtr<UArenaWeaponComponent> WeaponComponent;
 
 	UPROPERTY(VisibleAnywhere, Category = "Arena|Camera")
 	TObjectPtr<UCameraComponent> FirstPersonCamera;
@@ -86,4 +96,13 @@ protected:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UInputAction> CrouchAction;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> FireAction;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> NextWeaponAction;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> PrevWeaponAction;
 };

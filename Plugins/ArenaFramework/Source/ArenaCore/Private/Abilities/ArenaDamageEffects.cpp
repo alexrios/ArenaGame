@@ -5,6 +5,8 @@
 #include "AbilitySystemComponent.h"
 #include "Abilities/ArenaDamageExecution.h"
 #include "ArenaGameplayTags.h"
+#include "GameFramework/Character.h"
+#include "Movement/ArenaCharacterMovementComponent.h"
 
 UArenaGE_Damage::UArenaGE_Damage()
 {
@@ -53,4 +55,26 @@ void UArenaCombatStatics::ApplyArenaDamage(
 	SpecHandle.Data->AppendDynamicAssetTags(ExtraTags);
 
 	EffectiveSource->ApplyGameplayEffectSpecToTarget(*SpecHandle.Data, TargetASC);
+}
+
+void UArenaCombatStatics::ApplyKnockback(AActor* Victim, const FVector& Direction, float Damage)
+{
+	const ACharacter* Character = Cast<ACharacter>(Victim);
+	if (!Character || Damage <= 0.0f)
+	{
+		return;
+	}
+
+	UArenaCharacterMovementComponent* MoveComp =
+		Cast<UArenaCharacterMovementComponent>(Character->GetCharacterMovement());
+	if (!MoveComp)
+	{
+		return;
+	}
+
+	const float Knockback = FMath::Min(Damage, 200.0f);
+	const FVector Velocity = Direction.GetSafeNormal() * 15.625f * Knockback;
+	const float LockoutSeconds = FMath::Clamp(2.0f * Knockback, 50.0f, 200.0f) / 1000.0f;
+
+	MoveComp->AddArenaImpulse(Velocity, /*bReplaceVelocity=*/false, LockoutSeconds);
 }
