@@ -62,8 +62,9 @@ def spawn_platform(label, x, y, top_z, sx, sy, sz=1.0):
     half_h = 50.0 * sz
     return spawn_box(label, vec(x, y, top_z - half_h), (sx, sy, sz))
 
-# --- Main floor: 8000 x 4000, top at Z=0 ---------------------------------------
-spawn_platform("Floor_Main", 0, 0, 0, 80, 40, 1)
+# --- Main floor: 11000 x 4400 (X -4500..6500), top at Z=0 ----------------------
+# Sized so the gap ladder (to X~4825) and ramps stay on solid ground.
+spawn_platform("Floor_Main", 1000, 0, 0, 110, 44, 1)
 
 # --- Station: step ladder (Y=-1200): 25..150 in 25 uu steps --------------------
 for i, h in enumerate((25, 50, 75, 100, 125, 150)):
@@ -97,7 +98,7 @@ make_jump_pad("JumpPad_Chain", (-1800, -1200, 25), (-2600, -1200, 700))
 spawn_platform("ChainLanding", -3000, -1200, 600, 4, 3, 1)
 
 # --- Station: teleporter pair (momentum NOT preserved; exit 1250 uu/s) ---------
-tp_dest = spawn(unreal.ArenaTeleportDestination, "TP_Dest_EastEnd", vec(3000, 2200, 20), rot(yaw=180))
+tp_dest = spawn(unreal.ArenaTeleportDestination, "TP_Dest_EastEnd", vec(3000, 1600, 20), rot(yaw=180))
 tp = spawn(unreal.ArenaTeleporter, "Teleporter_West", vec(-3200, 1200, 100))
 tp.set_editor_property("destination", tp_dest)
 
