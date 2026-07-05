@@ -1,0 +1,155 @@
+// ArenaFramework
+
+#pragma once
+
+#include "Engine/DataAsset.h"
+#include "ArenaPlayerModelData.generated.h"
+
+class USkeletalMesh;
+class UStaticMesh;
+class UMaterialInterface;
+class UTexture2D;
+
+/**
+ * Q3's 25 named MD3 animations (animation.cfg row order - see md3_lib.py
+ * ANIM_NAMES, the single source of truth both sides must agree on).
+ */
+UENUM(BlueprintType)
+enum class EArenaMD3Anim : uint8
+{
+	BothDeath1, BothDead1, BothDeath2, BothDead2, BothDeath3, BothDead3,
+	TorsoGesture, TorsoAttack, TorsoAttack2, TorsoDrop, TorsoRaise, TorsoStand, TorsoStand2,
+	LegsWalkCr, LegsWalk, LegsRun, LegsBack, LegsSwim,
+	LegsJump, LegsLand, LegsJumpB, LegsLandB, LegsIdle, LegsIdleCr, LegsTurn,
+};
+
+/**
+ * One animation.cfg row (already frame-offset-corrected for LEGS_* by
+ * md3_lib.parse_animation_cfg - First indexes directly into the owning
+ * part's frame range).
+ */
+USTRUCT(BlueprintType)
+struct FArenaMD3AnimDef
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditDefaultsOnly, Category = "Anim")
+	int32 First = 0;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Anim")
+	int32 Num = 1;
+
+	// Frames to loop over once the animation has played through (0 = hold
+	// on the last frame, e.g. deaths/jumps).
+	UPROPERTY(EditDefaultsOnly, Category = "Anim")
+	int32 Looping = 0;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Anim")
+	float Fps = 15.0f;
+};
+
+/**
+ * Per-frame attachment transform for one MD3 tag (tag_torso/tag_head/
+ * tag_weapon), already converted to final UE space (md3_lib.tag_to_ue) -
+ * index i is the transform to use when the owning part is showing frame i.
+ * Scale matters: several OA models bake a genuine non-1.0 uniform scale
+ * into tag_weapon (and, for a couple of models, tag_head) - see
+ * PLAN_OA_INTEGRATION.md.
+ */
+USTRUCT(BlueprintType)
+struct FArenaMD3TagTrack
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditDefaultsOnly, Category = "Tags")
+	TArray<FTransform> Frames;
+};
+
+/**
+ * One skin variant (default/red/blue): per-part material lists, indexed the
+ * same order as the imported mesh's own material slots (both sides derive
+ * that order from MD3 surface order - stage_oa_assets.py's md3_to_gltf
+ * primitive order for Lower/Upper, write_obj group order for Head).
+ */
+USTRUCT(BlueprintType)
+struct FArenaMD3SkinVariant
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditDefaultsOnly, Category = "Skin")
+	FName Variant;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Skin")
+	TArray<TObjectPtr<UMaterialInterface>> LowerMaterials;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Skin")
+	TArray<TObjectPtr<UMaterialInterface>> UpperMaterials;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Skin")
+	TArray<TObjectPtr<UMaterialInterface>> HeadMaterials;
+};
+
+/**
+ * One OA player body (sarge/angelyss/major/...): the two skeletal MD3 parts
+ * (glTF morph-target bake, see md3_to_gltf.py) plus the static head, the
+ * corrected animation table, tag tracks for part/weapon attachment, and
+ * skin variants. Consumed by UArenaMD3BodyComponent, which owns all frame
+ * timing/blending in C++ (no AnimBP - tags force C++ to own it anyway).
+ */
+UCLASS(BlueprintType, Const)
+class ARENACORE_API UArenaPlayerModelData : public UPrimaryDataAsset
+{
+	GENERATED_BODY()
+
+public:
+	virtual FPrimaryAssetId GetPrimaryAssetId() const override
+	{
+		return FPrimaryAssetId(TEXT("ArenaPlayerModel"), GetFName());
+	}
+
+	// Safe lookup; returns a default-constructed (First=0,Num=1) def if Anim
+	// isn't in the map, so a missing entry degrades to a held single frame
+	// rather than an out-of-range crash.
+	const FArenaMD3AnimDef& GetAnimDef(EArenaMD3Anim Anim) const;
+
+	const FArenaMD3SkinVariant* FindSkinVariant(FName Variant) const;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Model")
+	FName ModelName;
+
+	// "m"/"f"/"n" from animation.cfg (cosmetic - pain/death voice pitch in Q3).
+	UPROPERTY(EditDefaultsOnly, Category = "Model")
+	FName Sex;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Meshes")
+	TSoftObjectPtr<USkeletalMesh> LowerMesh;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Meshes")
+	TSoftObjectPtr<USkeletalMesh> UpperMesh;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Meshes")
+	TSoftObjectPtr<UStaticMesh> HeadMesh;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Anim")
+	TMap<EArenaMD3Anim, FArenaMD3AnimDef> Anims;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Tags")
+	FArenaMD3TagTrack TagTorso;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Tags")
+	FArenaMD3TagTrack TagHead;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Tags")
+	FArenaMD3TagTrack TagWeapon;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Skin")
+	TArray<FArenaMD3SkinVariant> Skins;
+
+	// Footstep sound-set key (e.g. "boot", "mech") - resolved to actual
+	// USoundBase soft paths by the (future) footstep subsystem, not here.
+	UPROPERTY(EditDefaultsOnly, Category = "Audio")
+	FName FootstepClass;
+
+	UPROPERTY(EditDefaultsOnly, Category = "UI")
+	TSoftObjectPtr<UTexture2D> Icon;
+};
