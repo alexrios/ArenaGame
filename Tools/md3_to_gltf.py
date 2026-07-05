@@ -114,6 +114,7 @@ def write_gltf(md3, out_path):
     num_frames = md3['num_frames']
 
     primitives = []
+    materials = []
     for surf in md3['surfaces']:
         base_pos = [quake_to_gltf_pos(v) for v in surf['frame_verts'][0]]
         base_nrm = [quake_to_gltf_dir(n) for n in surf['frame_normals'][0]]
@@ -153,12 +154,24 @@ def write_gltf(md3, out_path):
             targets.append({'POSITION': dpos_acc, 'NORMAL': dnrm_acc})
             target_names.append(md3['frame_names'][f] or f'frame{f}')
 
+        # A distinct (dummy) glTF material per surface, named after the MD3
+        # surface - without this, Interchange sees every primitive as using
+        # the same implicit default material (imported_material_slot_name
+        # comes back as the sentinel '-1'), so ImportOAAssets.py's surface-
+        # name -> skin-texture lookup (materials_for_part) always misses and
+        # silently falls back to the untextured placeholder material. The
+        # material's own content doesn't matter - ImportOAAssets.py replaces
+        # it immediately after import via set_skeletal_materials().
+        material_idx = len(materials)
+        materials.append({'name': surf['name']})
+
         prim = {
             'attributes': {
                 'POSITION': pos_acc, 'NORMAL': nrm_acc, 'TEXCOORD_0': uv_acc,
                 'JOINTS_0': joints_acc, 'WEIGHTS_0': weights_acc,
             },
             'indices': idx_acc,
+            'material': material_idx,
             'extras': {'targetNames': target_names, 'surfaceName': surf['name'],
                        'shader': surf['shaders'][0] if surf['shaders'] else ''},
         }
@@ -183,6 +196,7 @@ def write_gltf(md3, out_path):
             {'name': 'Root_Joint'},
         ],
         'meshes': [mesh],
+        'materials': materials,
         'skins': [{'joints': [1], 'inverseBindMatrices': ibm_acc}],
         'accessors': b.accessors,
         'bufferViews': b.buffer_views,

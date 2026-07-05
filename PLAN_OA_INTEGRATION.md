@@ -350,6 +350,56 @@ Waves: **wave 1** (pipeline bring-up): aggressor, blitzkrieg3, czest1dm + oa_bas
   capture path — editor-world, not PIE — turned out much higher quality than the
   low-res PIE captures noted as a limitation earlier in this doc).
 
+- **C1-spike (in progress): sarge 3-part animated in viewer map — found and fixed a
+  real, previously-undetected bug affecting ALL 11 character models.** Built
+  `Tools/CreateSargeViewer.py` (a minimal scene: floor + backdrop + lit sky, an
+  `ArenaCharacter` with `MD3BodyComponent->SetModel(PMD_Sarge)` called directly,
+  bypassing PlayerState/GameMode) specifically to get a close, unobstructed visual
+  check that Workstream A's headless-only (`-nullrhi`) regression testing could
+  never catch, since nothing renders under `-nullrhi`.
+
+  It caught one: a live PIE screenshot showed sarge's head and weapon meshes
+  rendering correctly, but the lower/upper body (SK_Sarge_Lower/Upper) completely
+  invisible. First suspected an empty base mesh (an MCP inspector tool reported
+  vertex_count=0/section_count=-1), but that turned out to be a red herring in
+  that specific tool - `SkeletalMeshEditorSubsystem.get_num_verts` (the same API
+  UE's own editor uses) confirmed the real asset has valid geometry (294/482
+  verts) both before and after. The actual bug: **`Tools/md3_to_gltf.py`'s glTF
+  primitives never set a `material` index** (same class of bug already found and
+  fixed in the map pipeline this session - see B1-spike). With no material index,
+  Interchange assigns every primitive `imported_material_slot_name = '-1'`, so
+  `ImportOAAssets.py`'s `materials_for_part()` (which looks up the manifest's
+  per-surface skin texture by matching that slot name against surface names like
+  `l_legs`/`u_torso`) always misses and silently falls back to the untextured
+  placeholder material - for every model, every skin variant, both lower and
+  upper (head is unaffected - it's a separate OBJ/StaticMesh import path with its
+  own material assignment). This was invisible to all prior verification because
+  Workstream A's regression tests only ran headless.
+
+  Fix: give each MD3 surface's glTF primitive a distinct dummy material named
+  after the surface (`{'name': surf['name']}`), mirroring the B1-spike fix -
+  content doesn't matter, `set_skeletal_materials()` replaces it immediately
+  after import; only the per-primitive distinctness (and now-correct slot name)
+  matters. Verified: `imported_material_slot_name` now reads `l_legs`/`u_torso`
+  exactly, and the real `SK_Sarge_Lower`/`Upper` assets now correctly bind
+  `M_models_players_grism_enkiskin` (verified this is sarge's OWN authentic skin
+  texture per its raw `.skin` files, not a mix-up - OA's real sarge model shares
+  a texture asset stored under the `grism` folder, the same pattern as angelyss/
+  `hnt` documented earlier). Re-staged + re-imported all 11 models with the fix.
+
+  **Not yet resolved - flagged for follow-up, not silently dropped:** even with
+  materials now correct, a live PIE screenshot still shows no visible lower/upper
+  body (only the head and weapon meshes render), and `get_actor_bounds` on the
+  sarge actor in a running PIE session reported a wildly degenerate bounding box
+  (~10,000uu across in every axis, centered nowhere near the character) -
+  something in the component hierarchy has a bad transform once ticked, separate
+  from the material bug. This needs a dedicated investigation (prime suspects:
+  the tag-track-driven weapon attach or FP/TP weapon mesh components) before this
+  spike can be marked done. Confirmed NOT a regression from this fix specifically
+  (the material fix only changes which texture binds to a slot, not any
+  transform/attachment logic) - most likely a pre-existing issue Workstream A's
+  headless-only testing also couldn't have caught.
+
 ## Key risks & fallbacks
 
 - **Interchange glTF behavior in 5.8** (morphs on skinned glTF; UV1/COLOR_0 on GLB) — both probes run before any volume work; character fallback = CPU-lerp component (only the glTF writer is discarded); map fallback = in-editor `StaticMeshDescription` mesh building.
