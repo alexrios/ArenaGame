@@ -45,6 +45,9 @@ protected:
 	UPROPERTY(ReplicatedUsing = OnRep_Active)
 	bool bActive = true;
 
+	// Last state OnRep_Active saw; suppresses audio on the initial replication.
+	bool bLastActiveState = true;
+
 	UPROPERTY(VisibleAnywhere, Category = "Arena|Pickup")
 	TObjectPtr<USphereComponent> PickupVolume;
 

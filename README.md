@@ -39,6 +39,15 @@ of the menu flow (create game, Escape menu — use **P** in PIE, rematch button)
   `DM_Crossfire` (FFA/TDM/Duel), `CTF_Face` (two-base CTF).
 - `Tools/` — `mcp.sh` (Unreal MCP HTTP bridge) and the idempotent map-authoring scripts
   (`Create*.py`, run headless; they purge and rebuild their level including the RecastNavMesh).
+- `Content/Arena/OA/` — machine-generated OpenArena asset pass (GPLv2 content, kept out of
+  the plugin). Pipeline: `Tools/stage_oa_assets.py` (system Python; extracts curated MD3
+  models/textures/sounds from `Saved/OpenArena/assets`, converts MD3→OBJ via
+  `Tools/md3_to_obj.py` with the 3.125 scale baked in, resolves Q3 shader scripts to
+  textures, writes `staging/manifest.json`) then `Tools/ImportOAAssets.py` (in-editor
+  Python, headless; purges `/Game/Arena/OA`, imports meshes/textures/sounds, builds one
+  BaseColor material per texture and assigns per-surface). C++ CDO defaults point at the
+  imported assets by soft path (pickup meshes+sounds, weapon fire/explosion sounds,
+  rocket/grenade projectile meshes, CTF flag models).
 
 ## Build & run
 
@@ -76,4 +85,6 @@ Bot diagnostics are `Verbose` — enable with `-LogCmds="LogTemp Verbose"`.
 Settings screen (rebinding via EnhancedInputUserSettings, FOV/sensitivity), announcer + medal
 audio (Excellent/Humiliation currently kill-feed text), proper gib cue (currently ragdoll
 burst), lag-compensated hitscan rewind, spectator camera for the duel queue, weapon drop on
-death, OpenArena asset pass via community importers.
+death. OpenArena asset pass leftovers: attach `WorldMesh` to the character (weapons are
+still invisible in hand — the pickup/world meshes are done), player models, muzzle/impact
+VFX (GameplayCue pass), lightning beam loop, per-weapon HUD icons (OA icons not imported yet).

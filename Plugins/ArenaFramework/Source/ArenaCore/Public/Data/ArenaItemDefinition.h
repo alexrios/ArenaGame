@@ -9,6 +9,7 @@
 
 class UArenaWeaponDefinition;
 class UGameplayEffect;
+class USoundBase;
 class UStaticMesh;
 class UTexture2D;
 
@@ -81,6 +82,12 @@ public:
 
 	UPROPERTY(EditDefaultsOnly, Category = "Feedback", meta = (Categories = "GameplayCue"))
 	FGameplayTag PickupCueTag;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Feedback")
+	TSoftObjectPtr<USoundBase> PickupSound;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Feedback")
+	TSoftObjectPtr<USoundBase> RespawnSound;
 
 	UPROPERTY(EditDefaultsOnly, Category = "Visuals")
 	TSoftObjectPtr<UStaticMesh> PickupMesh;

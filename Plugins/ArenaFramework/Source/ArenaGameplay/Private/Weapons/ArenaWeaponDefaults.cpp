@@ -6,10 +6,14 @@
 #include "Attributes/ArenaAmmoSet.h"
 #include "Weapons/ArenaProjectile.h"
 
+// OpenArena-derived assets, imported by Tools/ImportOAAssets.py (GPLv2 content,
+// kept out of the plugin: content lives in the project's /Game/Arena/OA tree).
 namespace
 {
-	const TCHAR* TemplateFireSound =
-		TEXT("/Game/Weapons/GrenadeLauncher/Audio/FirstPersonTemplateWeaponFire02.FirstPersonTemplateWeaponFire02");
+	FSoftObjectPath OAAsset(const TCHAR* Folder, const TCHAR* Name)
+	{
+		return FSoftObjectPath(FString::Printf(TEXT("/Game/Arena/OA/%s/%s.%s"), Folder, Name, Name));
+	}
 }
 
 UArenaWD_Machinegun::UArenaWD_Machinegun()
@@ -23,7 +27,8 @@ UArenaWD_Machinegun::UArenaWD_Machinegun()
 	HitscanRange = 400000.0f;
 	AmmoAttribute = UArenaAmmoSet::GetBulletsAttribute();
 	ModTag = ArenaGameplayTags::Mod_Machinegun;
-	FireSound = FSoftObjectPath(TemplateFireSound);
+	FireSound = OAAsset(TEXT("Sounds/Weapons"), TEXT("S_Fire_Machinegun"));
+	WorldMesh = OAAsset(TEXT("Weapons"), TEXT("SM_W_Machinegun"));
 }
 
 UArenaWD_RocketLauncher::UArenaWD_RocketLauncher()
@@ -40,7 +45,10 @@ UArenaWD_RocketLauncher::UArenaWD_RocketLauncher()
 	SplashRadius = 375.0f;			// 120 qu
 	AmmoAttribute = UArenaAmmoSet::GetRocketsAttribute();
 	ModTag = ArenaGameplayTags::Mod_Rocket;
-	FireSound = FSoftObjectPath(TemplateFireSound);
+	FireSound = OAAsset(TEXT("Sounds/Weapons"), TEXT("S_Fire_RocketLauncher"));
+	WorldMesh = OAAsset(TEXT("Weapons"), TEXT("SM_W_RocketLauncher"));
+	ProjectileMesh = OAAsset(TEXT("Projectiles"), TEXT("SM_P_Rocket"));
+	ExplosionSound = OAAsset(TEXT("Sounds/Weapons"), TEXT("S_Explode_Rocket"));
 }
 
 UArenaWD_Railgun::UArenaWD_Railgun()
@@ -55,7 +63,8 @@ UArenaWD_Railgun::UArenaWD_Railgun()
 	MaxPenetrations = 4;			// MAX_RAIL_HITS, g_weapon.c:434
 	AmmoAttribute = UArenaAmmoSet::GetSlugsAttribute();
 	ModTag = ArenaGameplayTags::Mod_Railgun;
-	FireSound = FSoftObjectPath(TemplateFireSound);
+	FireSound = OAAsset(TEXT("Sounds/Weapons"), TEXT("S_Fire_Railgun"));
+	WorldMesh = OAAsset(TEXT("Weapons"), TEXT("SM_W_Railgun"));
 }
 
 UArenaWD_Gauntlet::UArenaWD_Gauntlet()
@@ -68,6 +77,8 @@ UArenaWD_Gauntlet::UArenaWD_Gauntlet()
 	HitscanRange = 100.0f;			// 32 qu melee reach
 	// AmmoAttribute unset = infinite (Q3 ammo -1)
 	ModTag = ArenaGameplayTags::Mod_Gauntlet;
+	FireSound = OAAsset(TEXT("Sounds/Weapons"), TEXT("S_Fire_Gauntlet"));
+	WorldMesh = OAAsset(TEXT("Weapons"), TEXT("SM_W_Gauntlet"));
 }
 
 UArenaWD_Shotgun::UArenaWD_Shotgun()
@@ -82,7 +93,8 @@ UArenaWD_Shotgun::UArenaWD_Shotgun()
 	HitscanRange = 400000.0f;
 	AmmoAttribute = UArenaAmmoSet::GetShellsAttribute();
 	ModTag = ArenaGameplayTags::Mod_Shotgun;
-	FireSound = FSoftObjectPath(TemplateFireSound);
+	FireSound = OAAsset(TEXT("Sounds/Weapons"), TEXT("S_Fire_Shotgun"));
+	WorldMesh = OAAsset(TEXT("Weapons"), TEXT("SM_W_Shotgun"));
 }
 
 UArenaWD_GrenadeLauncher::UArenaWD_GrenadeLauncher()
@@ -102,7 +114,10 @@ UArenaWD_GrenadeLauncher::UArenaWD_GrenadeLauncher()
 	SplashRadius = 469.0f;			// 150 qu
 	AmmoAttribute = UArenaAmmoSet::GetGrenadesAttribute();
 	ModTag = ArenaGameplayTags::Mod_Grenade;
-	FireSound = FSoftObjectPath(TemplateFireSound);
+	FireSound = OAAsset(TEXT("Sounds/Weapons"), TEXT("S_Fire_GrenadeLauncher"));
+	WorldMesh = OAAsset(TEXT("Weapons"), TEXT("SM_W_GrenadeLauncher"));
+	ProjectileMesh = OAAsset(TEXT("Projectiles"), TEXT("SM_P_Grenade"));
+	ExplosionSound = OAAsset(TEXT("Sounds/Weapons"), TEXT("S_Explode_Rocket"));
 }
 
 UArenaWD_LightningGun::UArenaWD_LightningGun()
@@ -116,6 +131,7 @@ UArenaWD_LightningGun::UArenaWD_LightningGun()
 	AmmoAttribute = UArenaAmmoSet::GetLightningAttribute();
 	ModTag = ArenaGameplayTags::Mod_Lightning;
 	// No per-pulse sound: 20 Hz spam - the looping beam audio comes with the cue pass.
+	WorldMesh = OAAsset(TEXT("Weapons"), TEXT("SM_W_LightningGun"));
 }
 
 UArenaWD_PlasmaGun::UArenaWD_PlasmaGun()
@@ -132,5 +148,7 @@ UArenaWD_PlasmaGun::UArenaWD_PlasmaGun()
 	SplashRadius = 62.5f;			// 20 qu
 	AmmoAttribute = UArenaAmmoSet::GetCellsAttribute();
 	ModTag = ArenaGameplayTags::Mod_Plasma;
-	// No per-shot sound at 10 Hz until the cue pass.
+	FireSound = OAAsset(TEXT("Sounds/Weapons"), TEXT("S_Fire_PlasmaGun"));	// Q3 plays it per shot
+	WorldMesh = OAAsset(TEXT("Weapons"), TEXT("SM_W_PlasmaGun"));
+	ExplosionSound = OAAsset(TEXT("Sounds/Weapons"), TEXT("S_Explode_Plasma"));
 }

@@ -170,5 +170,6 @@ void UArenaGA_Fire::FireProjectile(AArenaCharacter* Character, const UArenaWeapo
 		Projectile->SetSpeed(Weapon->ProjectileSpeed);
 		Projectile->ConfigureBallistics(Weapon->ProjectileGravityScale,
 			Weapon->bProjectileBounce, Weapon->ProjectileFuseTime);
+		Projectile->InitVisuals(Weapon->ProjectileMesh, Weapon->ExplosionSound);
 	}
 }

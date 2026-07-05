@@ -8,6 +8,9 @@
 
 class UProjectileMovementComponent;
 class USphereComponent;
+class UStaticMesh;
+class UStaticMeshComponent;
+class USoundBase;
 
 /**
  * Q3-style missile (g_missile.c): tiny sphere (Q3 point-traces; ~5 uu keeps gap
@@ -39,11 +42,19 @@ public:
 	void SetSpeed(float Speed);
 	void ConfigureBallistics(float GravityScale, bool bInBounces, float InFuseTime);
 
+	// Server-set at spawn; replicated so late/remote clients dress the projectile.
+	void InitVisuals(const TSoftObjectPtr<UStaticMesh>& InMesh, const TSoftObjectPtr<USoundBase>& InExplosionSound);
+
 	UPROPERTY(VisibleAnywhere, Category = "Arena|Projectile")
 	TObjectPtr<USphereComponent> CollisionSphere;
 
 	UPROPERTY(VisibleAnywhere, Category = "Arena|Projectile")
+	TObjectPtr<UStaticMeshComponent> MeshComponent;
+
+	UPROPERTY(VisibleAnywhere, Category = "Arena|Projectile")
 	TObjectPtr<UProjectileMovementComponent> ProjectileMovement;
+
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 protected:
 	UFUNCTION()
@@ -57,6 +68,15 @@ protected:
 	void MulticastExplodeFX(FVector Location);
 
 	void OnFuseExpired();
+
+	UFUNCTION()
+	void OnRep_VisualMesh();
+
+	UPROPERTY(ReplicatedUsing = OnRep_VisualMesh)
+	TSoftObjectPtr<UStaticMesh> VisualMesh;
+
+	UPROPERTY(Replicated)
+	TSoftObjectPtr<USoundBase> ExplosionSound;
 
 	bool bExploded = false;
 	FTimerHandle FuseTimerHandle;

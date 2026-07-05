@@ -11,6 +11,8 @@
 #include "Data/ArenaWeaponDefinition.h"
 #include "GameFramework/Character.h"
 #include "GameplayEffect.h"
+#include "Kismet/GameplayStatics.h"
+#include "Sound/SoundBase.h"
 #include "Net/UnrealNetwork.h"
 #include "Player/ArenaCharacter.h"
 #include "TimerManager.h"
@@ -220,4 +222,18 @@ void AArenaPickupSpawner::OnRep_Active()
 {
 	ItemMesh->SetVisibility(bActive, true);
 	SetActorEnableCollision(bActive);
+
+	// Pickup/respawn audio on every machine off the one replicated state flip.
+	if (HasActorBegunPlay() && bActive != bLastActiveState)
+	{
+		if (const UArenaItemDefinition* Item = GetItemDefinition())
+		{
+			const TSoftObjectPtr<USoundBase>& Sound = bActive ? Item->RespawnSound : Item->PickupSound;
+			if (USoundBase* Loaded = Sound.LoadSynchronous())
+			{
+				UGameplayStatics::PlaySoundAtLocation(this, Loaded, GetActorLocation());
+			}
+		}
+	}
+	bLastActiveState = bActive;
 }

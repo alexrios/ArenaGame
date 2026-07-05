@@ -27,3 +27,6 @@ Thumbs.db
 
 # Assets kept local only (not versioned)
 Content/
+
+.claude/
+__pycache__/

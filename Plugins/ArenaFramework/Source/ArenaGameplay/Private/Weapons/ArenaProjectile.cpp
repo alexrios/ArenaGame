@@ -6,7 +6,10 @@
 #include "Abilities/ArenaDamageEffects.h"
 #include "ArenaGameplayTags.h"
 #include "Components/SphereComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
 #include "GameFramework/ProjectileMovementComponent.h"
+#include "Net/UnrealNetwork.h"
 #include "Kismet/GameplayStatics.h"
 #include "Player/ArenaCharacter.h"
 #include "Sound/SoundBase.h"
@@ -24,6 +27,10 @@ AArenaProjectile::AArenaProjectile()
 	CollisionSphere->InitSphereRadius(5.0f);
 	CollisionSphere->SetCollisionProfileName(TEXT("BlockAllDynamic"));
 	CollisionSphere->SetNotifyRigidBodyCollision(true);
+
+	MeshComponent = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Mesh"));
+	MeshComponent->SetupAttachment(CollisionSphere);
+	MeshComponent->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 
 	ProjectileMovement = CreateDefaultSubobject<UProjectileMovementComponent>(TEXT("ProjectileMovement"));
 	ProjectileMovement->ProjectileGravityScale = 0.0f; // rocket/plasma: linear (TR_LINEAR)
@@ -55,6 +62,28 @@ void AArenaProjectile::ConfigureBallistics(float GravityScale, bool bInBounces, 
 	if (HasAuthority() && FuseTime > 0.0f)
 	{
 		GetWorldTimerManager().SetTimer(FuseTimerHandle, this, &AArenaProjectile::OnFuseExpired, FuseTime, false);
+	}
+}
+
+void AArenaProjectile::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME_CONDITION(AArenaProjectile, VisualMesh, COND_InitialOnly);
+	DOREPLIFETIME_CONDITION(AArenaProjectile, ExplosionSound, COND_InitialOnly);
+}
+
+void AArenaProjectile::InitVisuals(const TSoftObjectPtr<UStaticMesh>& InMesh, const TSoftObjectPtr<USoundBase>& InExplosionSound)
+{
+	VisualMesh = InMesh;
+	ExplosionSound = InExplosionSound;
+	OnRep_VisualMesh();
+}
+
+void AArenaProjectile::OnRep_VisualMesh()
+{
+	if (!VisualMesh.IsNull())
+	{
+		MeshComponent->SetStaticMesh(VisualMesh.LoadSynchronous());
 	}
 }
 
@@ -156,11 +185,9 @@ void AArenaProjectile::Explode(AActor* DirectHitActor, const FVector& Location)
 
 void AArenaProjectile::MulticastExplodeFX_Implementation(FVector Location)
 {
-	// Placeholder feedback until the GameplayCue/Niagara pass: pitched-down shot.
-	static const FSoftObjectPath ExplosionSoundPath(
-		TEXT("/Game/Weapons/GrenadeLauncher/Audio/FirstPersonTemplateWeaponFire02.FirstPersonTemplateWeaponFire02"));
-	if (USoundBase* Sound = Cast<USoundBase>(ExplosionSoundPath.TryLoad()))
+	// Sound-only feedback until the GameplayCue/Niagara pass.
+	if (USoundBase* Sound = ExplosionSound.LoadSynchronous())
 	{
-		UGameplayStatics::PlaySoundAtLocation(this, Sound, Location, 1.0f, 0.4f);
+		UGameplayStatics::PlaySoundAtLocation(this, Sound, Location);
 	}
 }

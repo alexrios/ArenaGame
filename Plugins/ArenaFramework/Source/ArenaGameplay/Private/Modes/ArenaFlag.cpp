@@ -44,8 +44,17 @@ void AArenaFlag::BeginPlay()
 	Super::BeginPlay();
 	HomeLocation = GetActorLocation();
 
-	// Team tint (all machines; TeamId comes from map data).
-	if (UMaterialInstanceDynamic* MID = FlagMesh->CreateAndSetMaterialInstanceDynamic(0))
+	// OpenArena flag model per team (all machines; TeamId comes from map data).
+	// Falls back to the tinted cone from the constructor if the OA pass isn't imported.
+	const FSoftObjectPath FlagMeshPath(TeamId == 0
+		? TEXT("/Game/Arena/OA/Flags/SM_F_RedFlag.SM_F_RedFlag")
+		: TEXT("/Game/Arena/OA/Flags/SM_F_BlueFlag.SM_F_BlueFlag"));
+	if (UStaticMesh* OAMesh = Cast<UStaticMesh>(FlagMeshPath.TryLoad()))
+	{
+		FlagMesh->SetStaticMesh(OAMesh);
+		FlagMesh->SetRelativeScale3D(FVector::OneVector);
+	}
+	else if (UMaterialInstanceDynamic* MID = FlagMesh->CreateAndSetMaterialInstanceDynamic(0))
 	{
 		MID->SetVectorParameterValue(TEXT("Color"),
 			TeamId == 0 ? FLinearColor(0.8f, 0.05f, 0.05f) : FLinearColor(0.1f, 0.2f, 0.9f));

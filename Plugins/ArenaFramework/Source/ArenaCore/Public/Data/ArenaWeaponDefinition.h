@@ -149,6 +149,13 @@ public:
 	UPROPERTY(EditDefaultsOnly, Category = "Visuals")
 	TSoftObjectPtr<UTexture2D> Icon;
 
+	// Visual mesh for spawned projectiles (rocket/grenade). X-forward, uu scale.
+	UPROPERTY(EditDefaultsOnly, Category = "Visuals")
+	TSoftObjectPtr<UStaticMesh> ProjectileMesh;
+
 	UPROPERTY(EditDefaultsOnly, Category = "Feedback")
 	TSoftObjectPtr<USoundBase> FireSound;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Feedback")
+	TSoftObjectPtr<USoundBase> ExplosionSound;
 };
