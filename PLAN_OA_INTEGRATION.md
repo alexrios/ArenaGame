@@ -172,6 +172,21 @@ Waves: **wave 1** (pipeline bring-up): aggressor, blitzkrieg3, czest1dm + oa_bas
   actually exited (`Get-Process UnrealEditor-Cmd`) after any headless run before
   launching another - don't trust a clean tool-call return.
 
+- **Workstream A (Python side) in progress**: `stage_oa_assets.py` now stages all 11 real
+  player models (lower/upper glTF via `md3_to_gltf.write_gltf`, head OBJ, animation.cfg,
+  full per-frame tag tracks for tag_torso/tag_head/tag_weapon in final UE space, 3 skin
+  variants). Real bug caught by testing: **head skin resolution was wrong** -
+  `head.md3`'s embedded shader is a dangling absolute dev-machine path
+  (`E:\projects\oa\baseq3\...`), and the code fell back to resolving it against the
+  model's *icon* thumbnail instead of the real `head_<variant>.skin` files (which do
+  exist for every model) - fixed by routing head skin resolution through the same
+  `skin_surface_map()` helper used for lower/upper. Confirms: heads share the body's
+  skin texture (not a separate head-only texture) for every model checked. Full
+  staging run: 61 meshes, 137 textures, 248 sounds, 122 2D textures, 11 player models
+  (~67MB glTF+bin), 7 music tracks, zero MISSING. Next: `ArenaPlayerModelData` C++
+  data asset, then `ImportOAAssets.py` additions (glTF import, skin materials, data
+  asset construction), then `ArenaMD3BodyComponent` runtime.
+
 ## Key risks & fallbacks
 
 - **Interchange glTF behavior in 5.8** (morphs on skinned glTF; UV1/COLOR_0 on GLB) — both probes run before any volume work; character fallback = CPU-lerp component (only the glTF writer is discarded); map fallback = in-editor `StaticMeshDescription` mesh building.

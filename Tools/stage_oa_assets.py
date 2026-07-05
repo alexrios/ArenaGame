@@ -12,7 +12,8 @@ import json, os, shutil, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from md3_to_obj import read_md3, write_obj
-from md3_lib import read_md3 as read_md3_full, tag_to_ue
+from md3_lib import read_md3 as read_md3_full, tag_to_ue, parse_animation_cfg, parse_skin
+from md3_to_gltf import write_gltf
 
 ASSETS = os.path.join(HERE, '..', 'Saved', 'OpenArena', 'assets')
 STAGING = os.path.join(HERE, '..', 'Saved', 'OpenArena', 'staging')
@@ -260,6 +261,13 @@ VOICE_FILES = ['death1', 'death2', 'death3', 'drown', 'fall1', 'falling1',
 # Music (attempt-stage; ImportOAAssets.py's OGG test decides if usable).
 MUSIC_TRACKS = ['OA01', 'OA02', 'OA06', 'OA07', 'OA08', 'OA13', 'OA14']
 
+# 11 models with a genuine distinct playable body (verified via pk3 audit -
+# see PLAN_OA_INTEGRATION.md: "Grism" is a sarge skin, "Hunter"/hnt has no
+# .md3 at all). Bot-name round-robin (13 display names) happens in C++.
+PLAYER_MODELS = ['sarge', 'angelyss', 'major', 'gargoyle', 'kyonshi', 'liz',
+                  'neko', 'beret', 'assassin', 'smarine', 'sorceress']
+SKIN_VARIANTS = ['default', 'red', 'blue']
+
 
 def load_shader_scripts():
     """Parse scripts/*.shader -> {shader_name: first diffuse-ish map path}."""
@@ -503,6 +511,104 @@ def stage_music(manifest):
     print(f'Staged {len(manifest["music"])} music tracks (attempt - OGG import gated at import time)')
 
 
+def skin_surface_map(model_dir, part, variant, main_rel, copied_tex):
+    """surfaceName -> staged texture path for one model part + skin variant.
+    Explicit <part>_<variant>.skin if present; else (only ever 'default')
+    fall back to the MD3's own embedded shader per surface, same resolution
+    regular pickup meshes use."""
+    skin_path = os.path.join(ASSETS, model_dir, f'{part}_{variant}.skin')
+    result = {}
+    if os.path.isfile(skin_path):
+        for surf_name, tex_ref in parse_skin(skin_path).items():
+            tex_rel = find_file(tex_ref) or tex_ref
+            if os.path.isfile(os.path.join(ASSETS, tex_rel)):
+                result[surf_name] = stage_texture(tex_rel, copied_tex)
+        return result
+    # default fallback: embedded MD3 shader per surface (find_texture, same as MODELS)
+    full = read_md3_full(os.path.join(ASSETS, main_rel))
+    for s in full['surfaces']:
+        tex_rel = find_texture(s['shaders'][0], main_rel) if s['shaders'] else None
+        result[s['name']] = stage_texture(tex_rel, copied_tex)
+    return result
+
+
+def stage_players(manifest, copied_tex):
+    manifest['players'] = []
+    out_root = os.path.join(STAGING, 'Players')
+    for model in PLAYER_MODELS:
+        model_dir = f'models/players/{model}'
+        lower_rel, upper_rel, head_rel = (f'{model_dir}/lower.md3', f'{model_dir}/upper.md3', f'{model_dir}/head.md3')
+        cfg_rel = f'{model_dir}/animation.cfg'
+        if not all(os.path.isfile(os.path.join(ASSETS, r)) for r in (lower_rel, upper_rel, head_rel, cfg_rel)):
+            print(f'MISSING player model parts: {model}')
+            continue
+
+        model_out = os.path.join(out_root, model.capitalize())
+        os.makedirs(model_out, exist_ok=True)
+
+        lower_full = read_md3_full(os.path.join(ASSETS, lower_rel))
+        upper_full = read_md3_full(os.path.join(ASSETS, upper_rel))
+
+        lower_gltf = os.path.join(model_out, 'lower.gltf')
+        upper_gltf = os.path.join(model_out, 'upper.gltf')
+        write_gltf(lower_full, lower_gltf)
+        write_gltf(upper_full, upper_gltf)
+
+        head_surfs = read_md3(os.path.join(ASSETS, head_rel))  # frame-0 shim, head is 1 frame
+        head_obj = os.path.join(model_out, 'head.obj')
+        write_obj(head_surfs, head_obj)
+
+        cfg = parse_animation_cfg(os.path.join(ASSETS, cfg_rel))
+
+        def tag_track(full, tag_name):
+            track = []
+            for frame_tags in full['tags_by_frame']:
+                tag = frame_tags.get(tag_name)
+                if tag is None:
+                    track.append(None)
+                    continue
+                origin_ue, quat, scale = tag_to_ue(tag)
+                track.append({'location': list(origin_ue), 'rotation': list(quat), 'scale': scale})
+            return track
+
+        tag_tracks = {
+            'tag_torso': tag_track(lower_full, 'tag_torso'),
+            'tag_head': tag_track(upper_full, 'tag_head'),
+            'tag_weapon': tag_track(upper_full, 'tag_weapon'),
+        }
+
+        skins = {}
+        for variant in SKIN_VARIANTS:
+            skins[variant] = {
+                'lower': skin_surface_map(model_dir, 'lower', variant, lower_rel, copied_tex),
+                'upper': skin_surface_map(model_dir, 'upper', variant, upper_rel, copied_tex),
+                'head': skin_surface_map(model_dir, 'head', variant, head_rel, copied_tex),
+            }
+
+        icon_rel = f'{model_dir}/icon_default.tga'
+        icon_staged = stage_texture(icon_rel, copied_tex) if os.path.isfile(os.path.join(ASSETS, icon_rel)) else None
+
+        manifest['players'].append({
+            'model': model,
+            'sex': cfg['sex'],
+            'footstep_class': 'boot',
+            'lower_gltf': os.path.abspath(lower_gltf),
+            'upper_gltf': os.path.abspath(upper_gltf),
+            'head_obj': os.path.abspath(head_obj),
+            'head_surfaces': [s['name'] for s in head_surfs],
+            'anims': cfg['anims'],
+            'tag_tracks': tag_tracks,
+            'skins': skins,
+            'icon': icon_staged,
+            'lower_frames': lower_full['num_frames'],
+            'upper_frames': upper_full['num_frames'],
+        })
+        print(f'{model}: lower {lower_full["num_frames"]}f, upper {upper_full["num_frames"]}f, '
+              f'skins={list(skins.keys())}')
+
+    print(f'Staged {len(manifest["players"])} player models')
+
+
 def main():
     if os.path.isdir(STAGING):
         shutil.rmtree(STAGING)
@@ -518,6 +624,7 @@ def main():
     stage_weapon_flash_barrel(manifest, copied_tex)
     stage_gibs(manifest, copied_tex)
     stage_textures2d(manifest)
+    stage_players(manifest, copied_tex)
 
     stage_sound_list(manifest, SOUNDS)
     stage_sound_list(manifest, ANNOUNCER_SOUNDS)
