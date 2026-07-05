@@ -98,6 +98,7 @@ void AArenaCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutL
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(AArenaCharacter, bDead);
+	DOREPLIFETIME(AArenaCharacter, bGibbed);
 }
 
 void AArenaCharacter::PossessedBy(AController* NewController)
@@ -131,6 +132,7 @@ void AArenaCharacter::HandleOutOfHealth(AActor* EffectInstigator, AActor* Effect
 	// This pawn's life is over; stop listening (a fresh pawn re-binds on respawn).
 	if (const AArenaPlayerState* ArenaPS = GetPlayerState<AArenaPlayerState>())
 	{
+		bGibbed = ArenaPS->GetHealthSet()->WasLastDeathGib();
 		ArenaPS->GetHealthSet()->OnOutOfHealth.RemoveAll(this);
 		ArenaPS->GetHealthSet()->OnDamageTaken.RemoveAll(this);
 		if (SpeedMultiplierHandle.IsValid())
@@ -185,7 +187,14 @@ void AArenaCharacter::PlayDeathEffects()
 	Body->SetCollisionProfileName(TEXT("Ragdoll"));
 	Body->SetSimulatePhysics(true);
 
-	// TODO(M3): death GameplayCue (sound/gib at health <= -40), death-cam toward killer.
+	// Gib placeholder until a real cue/mesh-swap: hurl the ragdoll skyward.
+	// Cosmetic only, so per-machine randomness is fine.
+	if (bGibbed)
+	{
+		const FVector Burst(FMath::FRandRange(-600.0f, 600.0f),
+			FMath::FRandRange(-600.0f, 600.0f), FMath::FRandRange(1200.0f, 1800.0f));
+		Body->SetAllPhysicsLinearVelocity(Burst);
+	}
 }
 
 void AArenaCharacter::OnRep_PlayerState()

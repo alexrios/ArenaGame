@@ -34,4 +34,7 @@ public:
 protected:
 	// CTF: frags score individually (no team score from kills - captures only).
 	virtual void ScoreKill(AArenaPlayerState* KillerPS, AArenaPlayerState* VictimPS, bool bSuicide) override;
+
+	// Also sends both flags home when the match goes live.
+	virtual void EndWarmup() override;
 };

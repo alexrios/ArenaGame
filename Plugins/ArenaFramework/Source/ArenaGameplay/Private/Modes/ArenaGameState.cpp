@@ -15,6 +15,8 @@ void AArenaGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutL
 	DOREPLIFETIME(AArenaGameState, FragLimit);
 	DOREPLIFETIME(AArenaGameState, TimeLimitSeconds);
 	DOREPLIFETIME(AArenaGameState, MatchStartServerTime);
+	DOREPLIFETIME(AArenaGameState, bWarmup);
+	DOREPLIFETIME(AArenaGameState, WarmupEndServerTime);
 	DOREPLIFETIME(AArenaGameState, WinnerName);
 	DOREPLIFETIME(AArenaGameState, bTeamGame);
 	DOREPLIFETIME(AArenaGameState, bFriendlyFire);

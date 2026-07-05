@@ -80,6 +80,10 @@ protected:
 	UPROPERTY(ReplicatedUsing = OnRep_Dead)
 	bool bDead = false;
 
+	// Overkill death (health <= -40): the ragdoll launches instead of crumpling.
+	UPROPERTY(Replicated)
+	bool bGibbed = false;
+
 	// Builds the transient default input actions + mapping context (no assets needed).
 	void BuildDefaultInput();
 

@@ -72,6 +72,10 @@ public:
 	UPROPERTY(EditDefaultsOnly, Category = "Hitscan", meta = (EditCondition = "bHitscan"))
 	float HitscanRange = 400000.0f;
 
+	// Extra bodies the trace passes through (rail 4, g_weapon.c railgun loop).
+	UPROPERTY(EditDefaultsOnly, Category = "Hitscan", meta = (EditCondition = "bHitscan"))
+	int32 MaxPenetrations = 0;
+
 	// Projectile ------------------------------------------------------------
 
 	UPROPERTY(EditDefaultsOnly, Category = "Projectile", meta = (EditCondition = "!bHitscan"))

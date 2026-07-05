@@ -46,6 +46,10 @@ public:
 	// death latch is cleared explicitly. Replaced by GE_Arena_Reset later.
 	void ResetSpawnState() const { bOutOfHealth = false; }
 
+	// True when the killing blow overkilled past GIB_HEALTH -40 (g_combat.c).
+	// Valid during/after the OnOutOfHealth broadcast for that death.
+	bool WasLastDeathGib() const { return bLastDeathWasGib; }
+
 protected:
 	UFUNCTION()
 	void OnRep_Health(const FGameplayAttributeData& OldValue);
@@ -80,4 +84,6 @@ private:
 
 	// Guards OnOutOfHealth against double-fire; reset when health rises above 0 (respawn).
 	mutable bool bOutOfHealth = false;
+
+	mutable bool bLastDeathWasGib = false;
 };

@@ -30,6 +30,8 @@ void AArenaGameMode::InitGame(const FString& MapName, const FString& Options, FS
 	const UArenaDeveloperSettings* Settings = GetDefault<UArenaDeveloperSettings>();
 	FragLimit = UGameplayStatics::GetIntOption(Options, TEXT("fraglimit"), Settings->FragLimit);
 	TimeLimitSeconds = UGameplayStatics::GetIntOption(Options, TEXT("timelimit"), Settings->TimeLimitMinutes) * 60;
+	WarmupSeconds = UGameplayStatics::GetIntOption(Options, TEXT("warmup"),
+		FMath::RoundToInt(Settings->WarmupDuration));
 }
 
 void AArenaGameMode::HandleMatchHasStarted()
@@ -41,9 +43,63 @@ void AArenaGameMode::HandleMatchHasStarted()
 		GS->FragLimit = FragLimit;
 		GS->TimeLimitSeconds = TimeLimitSeconds;
 		GS->MatchStartServerTime = GS->GetServerWorldTimeSeconds();
+
+		// Warmup (Q3 g_warmup): play starts immediately but nothing counts until
+		// the countdown expires and EndWarmup wipes the slate. ?warmup=0 skips.
+		if (WarmupSeconds > 0.0f)
+		{
+			GS->bWarmup = true;
+			GS->WarmupEndServerTime = GS->GetServerWorldTimeSeconds() + WarmupSeconds;
+			GetWorldTimerManager().SetTimer(WarmupTimerHandle, this, &AArenaGameMode::EndWarmup,
+				WarmupSeconds, false);
+			UE_LOG(LogTemp, Log, TEXT("[Arena] warmup: %.0fs"), WarmupSeconds);
+		}
 	}
 
 	GetWorldTimerManager().SetTimer(WinCheckTimerHandle, this, &AArenaGameMode::CheckWinConditions, 1.0f, true);
+}
+
+void AArenaGameMode::EndWarmup()
+{
+	AArenaGameState* GS = GetGameState<AArenaGameState>();
+	if (!GS || !GS->bWarmup)
+	{
+		return;
+	}
+
+	// Wipe warmup scoring.
+	for (APlayerState* PS : GS->PlayerArray)
+	{
+		if (AArenaPlayerState* ArenaPS = Cast<AArenaPlayerState>(PS))
+		{
+			ArenaPS->SetScore(0);
+			ArenaPS->Kills = 0;
+			ArenaPS->Deaths = 0;
+			ArenaPS->bHasDeathLocation = false;
+		}
+	}
+	for (int32& TeamScore : GS->TeamScores)
+	{
+		TeamScore = 0;
+	}
+
+	// Fresh spawns for everyone (dead pawns already have respawn timers running).
+	for (FConstControllerIterator It = GetWorld()->GetControllerIterator(); It; ++It)
+	{
+		if (AController* Controller = It->Get(); Controller && Controller->PlayerState)
+		{
+			if (APawn* OldPawn = Controller->GetPawn())
+			{
+				OldPawn->Destroy();
+			}
+			RestartPlayer(Controller);
+		}
+	}
+
+	GS->bWarmup = false;
+	GS->MatchStartServerTime = GS->GetServerWorldTimeSeconds(); // clock starts now
+	GS->MulticastKillFeed(FString(), TEXT("FIGHT!"), FGameplayTag(), true);
+	UE_LOG(LogTemp, Log, TEXT("[Arena] warmup over - FIGHT"));
 }
 
 void AArenaGameMode::PlayerKilled(AController* VictimController, AActor* Killer, const FGameplayTagContainer& ModTags)
@@ -58,17 +114,27 @@ void AArenaGameMode::PlayerKilled(AController* VictimController, AActor* Killer,
 	const bool bSuicide = !KillerPS || KillerPS == VictimPS ||
 		ModTags.HasTag(ArenaGameplayTags::Damage_Environmental);
 
-	// Q3 scoring: frag +1, suicide/world-death -1 (g_combat.c:513).
+	AArenaGameState* GS = GetGameState<AArenaGameState>();
+	const bool bScoringOpen = !GS || !GS->bWarmup;
+
+	// Q3 scoring: frag +1, suicide/world-death -1 (g_combat.c:513). Warmup kills
+	// still feed/respawn but never count.
 	if (VictimPS)
 	{
-		VictimPS->Deaths++;
+		if (bScoringOpen)
+		{
+			VictimPS->Deaths++;
+		}
 		if (const APawn* Corpse = VictimController->GetPawn())
 		{
 			VictimPS->LastDeathLocation = Corpse->GetActorLocation(); // spawn selection avoids it
 			VictimPS->bHasDeathLocation = true;
 		}
 	}
-	ScoreKill(KillerPS, VictimPS, bSuicide);
+	if (bScoringOpen)
+	{
+		ScoreKill(KillerPS, VictimPS, bSuicide);
+	}
 
 	// Kill feed: first Arena.Damage.Mod.* tag identifies the weapon.
 	FGameplayTag ModTag;
@@ -80,7 +146,7 @@ void AArenaGameMode::PlayerKilled(AController* VictimController, AActor* Killer,
 			break;
 		}
 	}
-	if (AArenaGameState* GS = GetGameState<AArenaGameState>())
+	if (GS)
 	{
 		GS->MulticastKillFeed(
 			bSuicide ? FString() : KillerPS->GetPlayerName(),
@@ -89,7 +155,7 @@ void AArenaGameMode::PlayerKilled(AController* VictimController, AActor* Killer,
 
 		// Awards (M8): Excellent = 2 frags within 3s (CARNAGE_REWARD_TIME);
 		// Humiliation = gauntlet kill (g_combat.c:518-543).
-		if (!bSuicide && KillerPS)
+		if (bScoringOpen && !bSuicide && KillerPS)
 		{
 			const float Now = GetWorld()->GetTimeSeconds();
 			if (Now - KillerPS->LastKillTime < 3.0f)
@@ -160,7 +226,7 @@ void AArenaGameMode::CheckWinConditions()
 	}
 
 	AArenaGameState* GS = GetGameState<AArenaGameState>();
-	if (!GS)
+	if (!GS || GS->bWarmup)
 	{
 		return;
 	}

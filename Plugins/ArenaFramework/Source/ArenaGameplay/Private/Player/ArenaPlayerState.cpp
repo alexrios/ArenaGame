@@ -28,6 +28,7 @@ void AArenaPlayerState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Ou
 	DOREPLIFETIME(AArenaPlayerState, Kills);
 	DOREPLIFETIME(AArenaPlayerState, Deaths);
 	DOREPLIFETIME(AArenaPlayerState, TeamId);
+	DOREPLIFETIME(AArenaPlayerState, DuelQueueIndex);
 }
 
 UAbilitySystemComponent* AArenaPlayerState::GetAbilitySystemComponent() const
@@ -41,6 +42,15 @@ void AArenaPlayerState::ResetSpawnAttributes()
 	{
 		return;
 	}
+
+	// Death drops running powerups (Q3 TossClientItems): strip every
+	// duration-based GE (Quad/Haste/Regen); the infinite decay heartbeat stays.
+	FGameplayEffectQuery PowerupQuery;
+	PowerupQuery.CustomMatchDelegate.BindLambda([](const FActiveGameplayEffect& Effect)
+	{
+		return Effect.GetDuration() > 0.0f;
+	});
+	AbilitySystemComponent->RemoveActiveEffects(PowerupQuery);
 
 	AbilitySystemComponent->SetNumericAttributeBase(
 		UArenaHealthSet::GetMaxHealthAttribute(), 100.0f);

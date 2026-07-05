@@ -35,6 +35,10 @@ public:
 	bool CanFire() const;
 	void NotifyFired();
 
+	// Out-of-ammo trigger pull: 0.5s lockout + autoswitch to the best weapon
+	// with ammo (bg_pmove.c:1634 + CG_OutOfAmmoChange).
+	void NotifyDryFire();
+
 	// Server: grant a weapon (map pickup). Auto-equips it (cg_autoswitch default).
 	void AddWeapon(TSubclassOf<UArenaWeaponDefinition> WeaponClass, bool bAutoEquip = true);
 	bool HasWeapon(TSubclassOf<UArenaWeaponDefinition> WeaponClass) const;
@@ -62,4 +66,5 @@ protected:
 	int32 CurrentWeaponIndex = 0;
 
 	float LastFireTime = -1000.0f;
+	float FireLockedUntil = -1.0f;
 };

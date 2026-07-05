@@ -102,7 +102,7 @@ void AArenaTeamGameMode::CheckWinConditions()
 	}
 
 	AArenaGameState* GS = GetGameState<AArenaGameState>();
-	if (!GS || GS->TeamScores.Num() < 2)
+	if (!GS || GS->bWarmup || GS->TeamScores.Num() < 2)
 	{
 		return;
 	}

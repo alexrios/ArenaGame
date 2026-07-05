@@ -46,6 +46,10 @@ protected:
 	AArenaCharacter* FindVisibleEnemy() const;
 	AActor* PickGoal() const;
 
+	// CTF: teammate carrying the enemy flag (nullptr when our own flag is
+	// dropped - returning it outranks escorting).
+	APawn* FindEscortTarget() const;
+
 	// MoveToActor fails for goals hovering above the navmesh (flags on plinths):
 	// project onto nav with a generous vertical extent and move to the point.
 	void MoveToGoal(AActor* Goal);
@@ -71,6 +75,7 @@ protected:
 	float ObjectiveFocusUntil = 0.0f;
 	FVector CurrentAimError = FVector::ZeroVector;
 	float NextAimErrorTime = 0.0f;
+	float NextEscortRepathTime = 0.0f;
 
 	FTimerHandle ThinkTimerHandle;
 };

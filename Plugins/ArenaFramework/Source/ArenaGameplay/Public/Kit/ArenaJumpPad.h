@@ -6,6 +6,7 @@
 #include "ArenaJumpPad.generated.h"
 
 class UBoxComponent;
+class UNavLinkComponent;
 class UStaticMeshComponent;
 
 /**
@@ -23,6 +24,7 @@ class ARENAGAMEPLAY_API AArenaJumpPad : public AActor
 public:
 	AArenaJumpPad();
 
+	virtual void OnConstruction(const FTransform& Transform) override;
 	virtual void NotifyActorBeginOverlap(AActor* OtherActor) override;
 
 	// The arc apex. Place a TargetPoint (or any actor) at the top of the flight.
@@ -38,4 +40,8 @@ protected:
 
 	UPROPERTY(VisibleAnywhere, Category = "Arena|JumpPad")
 	TObjectPtr<UStaticMeshComponent> PadMesh;
+
+	// Pathfinding shortcut pad -> apex so bots route through the pad.
+	UPROPERTY(VisibleAnywhere, Category = "Arena|JumpPad")
+	TObjectPtr<UNavLinkComponent> NavLink;
 };

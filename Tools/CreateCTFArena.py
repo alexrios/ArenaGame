@@ -62,6 +62,10 @@ spawn_platform("Lane_North", 0, 2200, 50, 100, 8, 0.5)   # flank lanes
 spawn_platform("Lane_South", 0, -2200, 50, 100, 8, 0.5)
 spawn_platform("Base_Red", -5200, 0, 50, 16, 16, 0.5)   # 50 uu: step-able (max step 56)    # base plinths
 spawn_platform("Base_Blue", 5200, 0, 50, 16, 16, 0.5)
+# 25-uu half-steps on the field-facing edges: recast refuses the raw 50-uu step
+# (plinth tops became disconnected islands - bots camped at the edge), two 25s connect.
+spawn_platform("Step_Red", -4300, 0, 25, 2, 8, 0.25)
+spawn_platform("Step_Blue", 4300, 0, 25, 2, 8, 0.25)
 # Mid cover blocks
 for i, (x, y) in enumerate(((0, 0), (-1500, 800), (1500, -800), (-1500, -800), (1500, 800))):
     spawn_platform("Cover_%d" % i, x, y, 250, 3, 3, 2.5)

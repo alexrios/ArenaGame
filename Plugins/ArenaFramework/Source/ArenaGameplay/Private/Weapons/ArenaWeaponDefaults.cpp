@@ -51,7 +51,8 @@ UArenaWD_Railgun::UArenaWD_Railgun()
 	Damage = 100.0f;				// g_weapon.c:448
 	bHitscan = true;
 	SpreadHalfAngleDeg = 0.0f;
-	HitscanRange = 400000.0f;		// TODO(M3): penetrate up to 4 bodies (MAX_RAIL_HITS)
+	HitscanRange = 400000.0f;
+	MaxPenetrations = 4;			// MAX_RAIL_HITS, g_weapon.c:434
 	AmmoAttribute = UArenaAmmoSet::GetSlugsAttribute();
 	ModTag = ArenaGameplayTags::Mod_Railgun;
 	FireSound = FSoftObjectPath(TemplateFireSound);

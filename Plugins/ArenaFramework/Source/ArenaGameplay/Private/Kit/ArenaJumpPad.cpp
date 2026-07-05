@@ -6,6 +6,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "GameFramework/Character.h"
 #include "Movement/ArenaCharacterMovementComponent.h"
+#include "NavLinkComponent.h"
 
 AArenaJumpPad::AArenaJumpPad()
 {
@@ -20,6 +21,27 @@ AArenaJumpPad::AArenaJumpPad()
 	PadMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("PadMesh"));
 	PadMesh->SetupAttachment(TriggerVolume);
 	PadMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+
+	NavLink = CreateDefaultSubobject<UNavLinkComponent>(TEXT("NavLink"));
+	NavLink->SetupAttachment(TriggerVolume);
+}
+
+void AArenaJumpPad::OnConstruction(const FTransform& Transform)
+{
+	Super::OnConstruction(Transform);
+
+	// One-way link pad -> apex (component-relative endpoints). The pathfinder
+	// treats the arc as walkable; the overlap launch does the actual flying.
+	if (ApexTarget)
+	{
+		FNavigationLink Link;
+		Link.Left = FVector::ZeroVector;
+		Link.Right = GetActorTransform().InverseTransformPosition(ApexTarget->GetActorLocation());
+		Link.Direction = ENavLinkDirection::LeftToRight;
+		Link.SnapRadius = 120.0f;
+		Link.SnapHeight = 80.0f;
+		NavLink->Links = { Link };
+	}
 }
 
 void AArenaJumpPad::NotifyActorBeginOverlap(AActor* OtherActor)

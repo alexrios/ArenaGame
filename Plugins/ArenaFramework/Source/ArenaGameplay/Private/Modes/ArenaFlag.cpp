@@ -4,6 +4,7 @@
 
 #include "Components/SphereComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Modes/ArenaCTFGameMode.h"
 #include "Net/UnrealNetwork.h"
 #include "Player/ArenaCharacter.h"
@@ -42,6 +43,13 @@ void AArenaFlag::BeginPlay()
 {
 	Super::BeginPlay();
 	HomeLocation = GetActorLocation();
+
+	// Team tint (all machines; TeamId comes from map data).
+	if (UMaterialInstanceDynamic* MID = FlagMesh->CreateAndSetMaterialInstanceDynamic(0))
+	{
+		MID->SetVectorParameterValue(TEXT("Color"),
+			TeamId == 0 ? FLinearColor(0.8f, 0.05f, 0.05f) : FLinearColor(0.1f, 0.2f, 0.9f));
+	}
 }
 
 void AArenaFlag::NotifyActorBeginOverlap(AActor* OtherActor)

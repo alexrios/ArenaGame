@@ -99,6 +99,30 @@ AArenaCharacter* AArenaBotController::FindVisibleEnemy() const
 	return Best;
 }
 
+APawn* AArenaBotController::FindEscortTarget() const
+{
+	const AArenaPlayerState* MyPS = GetPlayerState<AArenaPlayerState>();
+	if (!MyPS || MyPS->TeamId == AArenaPlayerState::NoTeam)
+	{
+		return nullptr;
+	}
+
+	APawn* FriendlyCarrier = nullptr;
+	for (TActorIterator<AArenaFlag> It(GetWorld()); It; ++It)
+	{
+		if (It->TeamId == MyPS->TeamId && It->FlagState == EArenaFlagState::Dropped)
+		{
+			return nullptr; // returning our own flag outranks escorting
+		}
+		if (It->TeamId != MyPS->TeamId && It->FlagState == EArenaFlagState::Carried &&
+			It->GetCarrier() != GetPawn())
+		{
+			FriendlyCarrier = It->GetCarrier(); // enemy flag in a teammate's hands
+		}
+	}
+	return FriendlyCarrier;
+}
+
 AActor* AArenaBotController::PickGoal() const
 {
 	const APawn* MyPawn = GetPawn();
@@ -193,10 +217,16 @@ void AArenaBotController::MoveToGoal(AActor* Goal)
 	}
 	UNavigationSystemV1* NavSys = FNavigationSystem::GetCurrent<UNavigationSystemV1>(GetWorld());
 	FNavLocation Projected;
-	if (NavSys && NavSys->ProjectPointToNavigation(
-		Goal->GetActorLocation(), Projected, FVector(400.0f, 400.0f, 600.0f)))
+	// Tight vertical projection FIRST so the move ends on the goal's own poly
+	// (flag plinth tops). The wide search alone snaps to the nearest floor
+	// BESIDE the plinth - the bot "arrives" outside the touch sphere and camps
+	// there forever re-issuing the same move.
+	if (NavSys && (NavSys->ProjectPointToNavigation(
+			Goal->GetActorLocation(), Projected, FVector(50.0f, 50.0f, 600.0f)) ||
+		NavSys->ProjectPointToNavigation(
+			Goal->GetActorLocation(), Projected, FVector(400.0f, 400.0f, 600.0f))))
 	{
-		const EPathFollowingRequestResult::Type Result = MoveToLocation(Projected.Location, 50.0f);
+		const EPathFollowingRequestResult::Type Result = MoveToLocation(Projected.Location, 30.0f);
 		UE_LOG(LogTemp, Verbose, TEXT("[BotDiag] %s MoveToLocation(%s proj) -> %d"),
 			*GetNameSafe(GetPlayerState<APlayerState>()), *GetNameSafe(Goal), (int32)Result);
 	}
@@ -274,7 +304,10 @@ void AArenaBotController::Think()
 	{
 		State = EBotState::Collect;
 		Enemy = nullptr;
-		if (AActor* Goal = PickGoal()) // returns own flag base while carrying
+		AActor* Goal = PickGoal(); // returns own flag base while carrying
+		// Re-issue the move only when it actually changed or finished - reissuing
+		// every think tick stutters the carrier into an easy target.
+		if (Goal && (Goal != CurrentGoal.Get() || GetMoveStatus() == EPathFollowingStatus::Idle))
 		{
 			CurrentGoal = Goal;
 			MoveToGoal(Goal);
@@ -350,6 +383,18 @@ void AArenaBotController::Think()
 
 	case EBotState::Collect:
 	default:
+		// CTF escort: a teammate runs the flag - shadow them between fights
+		// (Engage still preempts, so escorts do the fighting).
+		if (APawn* Escort = FindEscortTarget())
+		{
+			CurrentGoal = nullptr;
+			if (Now >= NextEscortRepathTime)
+			{
+				NextEscortRepathTime = Now + 1.0f;
+				MoveToLocation(Escort->GetActorLocation(), 250.0f);
+			}
+			break;
+		}
 		if (!CurrentGoal.IsValid() || !CurrentGoal->GetActorEnableCollision() ||
 			GetMoveStatus() == EPathFollowingStatus::Idle)
 		{

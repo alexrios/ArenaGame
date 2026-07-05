@@ -7,6 +7,8 @@
 #include "Data/ArenaWeaponDefinition.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
+#include "EngineUtils.h"
+#include "Modes/ArenaFlag.h"
 #include "GameFramework/GameMode.h"
 #include "GameFramework/Pawn.h"
 #include "Modes/ArenaGameState.h"
@@ -117,6 +119,16 @@ void AArenaDebugHUD::DrawMatchInfo()
 		return;
 	}
 
+	// Warmup banner replaces the clock until the match goes live.
+	if (GS->bWarmup)
+	{
+		const int32 Remaining = FMath::Max(0,
+			FMath::CeilToInt(GS->WarmupEndServerTime - GS->GetServerWorldTimeSeconds()));
+		DrawTextLine(FString::Printf(TEXT("WARMUP - match starts in %d"), Remaining),
+			Canvas->SizeX * 0.5f, 24.0f, FLinearColor::Yellow, true, true);
+		return;
+	}
+
 	// Match clock (counts down when a timelimit is set; "SD" = sudden death).
 	const float Clock = GS->GetMatchClockSeconds();
 	FString ClockText;
@@ -145,6 +157,17 @@ void AArenaDebugHUD::DrawMatchInfo()
 			Canvas->SizeX * 0.5f - 90.0f, 48.0f, FLinearColor::Red, true);
 		DrawTextLine(FString::Printf(TEXT("BLUE %d"), GS->TeamScores[1]),
 			Canvas->SizeX * 0.5f + 30.0f, 48.0f, FLinearColor(0.3f, 0.5f, 1.0f), true);
+
+		// CTF: each flag's state under its team score (states replicate).
+		for (TActorIterator<AArenaFlag> It(GetWorld()); It; ++It)
+		{
+			const TCHAR* State =
+				It->FlagState == EArenaFlagState::Home ? TEXT("HOME") :
+				It->FlagState == EArenaFlagState::Carried ? TEXT("TAKEN") : TEXT("DROPPED");
+			DrawTextLine(State,
+				Canvas->SizeX * 0.5f + (It->TeamId == 0 ? -90.0f : 30.0f), 76.0f,
+				It->TeamId == 0 ? FLinearColor::Red : FLinearColor(0.3f, 0.5f, 1.0f));
+		}
 	}
 	else if (MyPS)
 	{

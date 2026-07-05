@@ -129,10 +129,31 @@ bool UArenaWeaponComponent::CanFire() const
 		}
 	}
 
-	return GetWorld()->GetTimeSeconds() - LastFireTime >= Interval;
+	const float Now = GetWorld()->GetTimeSeconds();
+	return Now >= FireLockedUntil && Now - LastFireTime >= Interval;
 }
 
 void UArenaWeaponComponent::NotifyFired()
 {
 	LastFireTime = GetWorld()->GetTimeSeconds();
+}
+
+void UArenaWeaponComponent::NotifyDryFire()
+{
+	FireLockedUntil = GetWorld()->GetTimeSeconds() + 0.5f;
+
+	// Autoswitch: highest-slot owned weapon that can actually fire (weapons are
+	// kept sorted by slot). Gauntlet has no ammo attribute, so it always qualifies.
+	const UAbilitySystemComponent* ASC =
+		UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(GetOwner());
+	for (int32 i = Weapons.Num() - 1; i >= 0; --i)
+	{
+		const UArenaWeaponDefinition* Def = Weapons[i]->GetDefaultObject<UArenaWeaponDefinition>();
+		if (!Def->AmmoAttribute.IsValid() ||
+			(ASC && ASC->GetNumericAttribute(Def->AmmoAttribute) >= Def->AmmoPerShot))
+		{
+			SetWeaponIndex(i);
+			break;
+		}
+	}
 }

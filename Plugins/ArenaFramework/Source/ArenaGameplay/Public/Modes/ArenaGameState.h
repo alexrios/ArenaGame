@@ -42,6 +42,14 @@ public:
 	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Arena|Match")
 	float MatchStartServerTime = 0.0f;
 
+	// Warmup: fighting allowed, scoring frozen (Q3 g_warmup). Everything resets
+	// when the countdown at WarmupEndServerTime expires.
+	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Arena|Match")
+	bool bWarmup = false;
+
+	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Arena|Match")
+	float WarmupEndServerTime = 0.0f;
+
 	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Arena|Match")
 	FString WinnerName;
 

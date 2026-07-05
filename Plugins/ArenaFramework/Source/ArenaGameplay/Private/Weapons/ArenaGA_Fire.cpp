@@ -45,13 +45,15 @@ bool UArenaGA_Fire::CanActivateAbility(const FGameplayAbilitySpecHandle Handle,
 		return false;
 	}
 
-	// Ammo gate (unset attribute = infinite, gauntlet-style).
+	// Ammo gate (unset attribute = infinite, gauntlet-style). A dry trigger pull
+	// locks firing 0.5s and switches away - a deliberate side effect here, same
+	// as Q3's PM_Weapon doing it inside the fire gate.
 	if (Weapon->AmmoAttribute.IsValid())
 	{
 		const UAbilitySystemComponent* ASC = ActorInfo->AbilitySystemComponent.Get();
 		if (ASC && ASC->GetNumericAttribute(Weapon->AmmoAttribute) < Weapon->AmmoPerShot)
 		{
-			// TODO(M3): 0.5s dry-fire lockout + autoswitch away (bg_pmove.c:1634).
+			Character->GetWeaponComponent()->NotifyDryFire();
 			return false;
 		}
 	}
@@ -122,21 +124,24 @@ void UArenaGA_Fire::FireHitscan(AArenaCharacter* Character, const UArenaWeaponDe
 
 		FHitResult Hit;
 		FCollisionQueryParams Params(SCENE_QUERY_STAT(ArenaHitscan), false, Character);
-		if (!GetWorld()->LineTraceSingleByChannel(Hit, Start, Start + PelletDir * Weapon->HitscanRange,
-			ECC_Pawn, Params))
-		{
-			continue;
-		}
 
-		// TODO(M3): impact GameplayCue + lag-compensated rewind traces.
-		if (AActor* HitActor = Hit.GetActor())
+		// Rail passes through up to MaxPenetrations bodies (g_weapon.c railgun
+		// re-trace loop); world geometry always stops the beam.
+		int32 BodiesLeft = FMath::Max(Weapon->MaxPenetrations, 0) + 1;
+		while (BodiesLeft > 0 && GetWorld()->LineTraceSingleByChannel(
+			Hit, Start, Start + PelletDir * Weapon->HitscanRange, ECC_Pawn, Params))
 		{
-			if (UAbilitySystemComponent* TargetASC =
-				UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(HitActor))
+			AActor* HitActor = Hit.GetActor();
+			UAbilitySystemComponent* TargetASC = HitActor
+				? UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(HitActor) : nullptr;
+			if (!TargetASC)
 			{
-				UArenaCombatStatics::ApplyArenaDamage(TargetASC, SourceASC, Weapon->Damage, Weapon->ModTag);
-				UArenaCombatStatics::ApplyKnockback(HitActor, PelletDir, Weapon->Damage);
+				break;
 			}
+			UArenaCombatStatics::ApplyArenaDamage(TargetASC, SourceASC, Weapon->Damage, Weapon->ModTag);
+			UArenaCombatStatics::ApplyKnockback(HitActor, PelletDir, Weapon->Damage);
+			Params.AddIgnoredActor(HitActor);
+			--BodiesLeft;
 		}
 	}
 }

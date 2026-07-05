@@ -56,14 +56,23 @@ public:
 	// Server-only: award tracking (Excellent = 2 kills < 3s).
 	float LastKillTime = -100.0f;
 
+	// Duel rotation order: the two lowest indices play, the rest wait (-1 = unassigned).
+	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Arena|Duel")
+	int32 DuelQueueIndex = -1;
+
 	const UArenaHealthSet* GetHealthSet() const { return HealthSet; }
 	const UArenaCombatSet* GetCombatSet() const { return CombatSet; }
 	const UArenaAmmoSet* GetAmmoSet() const { return AmmoSet; }
 
 	/**
 	 * Server: reset attributes for a fresh life. Q3 spawns at MaxHealth+25
-	 * (decays back to 100 once the periodic decay GE lands in M3), armor 0.
-	 * TODO(M2b): replace with GE_Arena_Reset so it goes through the GE pipeline.
+	 * (decays back to 100 via the periodic decay GE), armor 0, MG 100, and all
+	 * duration GEs (powerups) stripped.
+	 *
+	 * Deliberately imperative rather than a "GE_Arena_Reset" gameplay effect:
+	 * this is server-only life INITIALIZATION, not gameplay-time mutation - an
+	 * instant GE with Override modifiers would add SetByCaller plumbing purely
+	 * for ceremony (Lyra initializes attributes directly the same way).
 	 */
 	void ResetSpawnAttributes();
 

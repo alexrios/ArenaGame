@@ -50,6 +50,14 @@ void AArenaCTFGameMode::TryCapture(AArenaCharacter* Toucher, AArenaPlayerState* 
 	}
 
 	CarriedFlag->ReturnHome();
+
+	// Warmup captures reset the flag but never score.
+	const AArenaGameState* GS = GetGameState<AArenaGameState>();
+	if (GS && GS->bWarmup)
+	{
+		return;
+	}
+
 	ToucherPS->SetScore(ToucherPS->GetScore() + 5); // CTF_CAPTURE_BONUS (g_team.h:41)
 	AddTeamScore(ToucherPS->TeamId, +1);
 	NotifyFlagEvent(FString::Printf(TEXT("%s CAPTURED the flag! (%s)"),
@@ -71,6 +79,16 @@ void AArenaCTFGameMode::ScoreKill(AArenaPlayerState* KillerPS, AArenaPlayerState
 {
 	// Individual frags only; team score comes from captures (Q3 GT_CTF).
 	AArenaGameMode::ScoreKill(KillerPS, VictimPS, bSuicide);
+}
+
+void AArenaCTFGameMode::EndWarmup()
+{
+	Super::EndWarmup();
+
+	for (TActorIterator<AArenaFlag> It(GetWorld()); It; ++It)
+	{
+		It->ReturnHome();
+	}
 }
 
 void AArenaCTFGameMode::PlayerKilled(AController* VictimController, AActor* Killer, const FGameplayTagContainer& ModTags)
