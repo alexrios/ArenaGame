@@ -59,6 +59,12 @@ for m in manifest['meshes']:
     for s in m['surfaces']:
         if s['texture']:
             tex_files.add(s['texture'])
+for p in manifest.get('players', []):
+    for variant_skins in p['skins'].values():
+        for part_map in variant_skins.values():
+            for tex_file in part_map.values():
+                if tex_file:
+                    tex_files.add(tex_file)
 for tf in sorted(tex_files):
     name = 'T_' + os.path.splitext(os.path.basename(tf))[0]
     tex = import_file(tf, f'{ROOT}/Textures', name)
@@ -210,5 +216,184 @@ for track in manifest.get('music', []):
         ogg_supported = False
         unreal.log_warning(f'[OA] FAILED music {track["name"]} - OGG import unsupported, '
                             'music subsystem will run without tracks (skip-safe)')
+
+# ---- player models (glTF -> SkeletalMesh w/ morph targets, head OBJ, skins, PMD_*) ----
+def import_gltf_skeletal(filename, dest_path, asset_name):
+    task = unreal.AssetImportTask()
+    task.filename = filename
+    task.destination_path = dest_path
+    task.destination_name = asset_name
+    task.automated = True
+    task.save = True
+    task.replace_existing = True
+    pipeline = unreal.InterchangeGenericAssetsPipeline()
+    pipeline.mesh_pipeline.import_morph_targets = True
+    pipeline.mesh_pipeline.import_static_meshes = False
+    pipeline.mesh_pipeline.import_skeletal_meshes = True
+    pipeline.material_pipeline.import_materials = False
+    pipeline.material_pipeline.texture_pipeline.import_textures = False
+    override = unreal.InterchangePipelineStackOverride()
+    override.add_pipeline(pipeline)
+    task.options = override
+    tools.import_asset_tasks([task])
+    for p in task.imported_object_paths:
+        a = unreal.load_asset(p)
+        if isinstance(a, unreal.SkeletalMesh):
+            want = f'{dest_path}/{asset_name}'
+            if p.split('.')[0] != want:
+                eal.rename_asset(p, want)
+                a = unreal.load_asset(want)
+            return a
+    return None
+
+
+ANIM_NAME_TO_ENUM = {
+    'BOTH_DEATH1': unreal.ArenaMD3Anim.BOTH_DEATH1, 'BOTH_DEAD1': unreal.ArenaMD3Anim.BOTH_DEAD1,
+    'BOTH_DEATH2': unreal.ArenaMD3Anim.BOTH_DEATH2, 'BOTH_DEAD2': unreal.ArenaMD3Anim.BOTH_DEAD2,
+    'BOTH_DEATH3': unreal.ArenaMD3Anim.BOTH_DEATH3, 'BOTH_DEAD3': unreal.ArenaMD3Anim.BOTH_DEAD3,
+    'TORSO_GESTURE': unreal.ArenaMD3Anim.TORSO_GESTURE, 'TORSO_ATTACK': unreal.ArenaMD3Anim.TORSO_ATTACK,
+    'TORSO_ATTACK2': unreal.ArenaMD3Anim.TORSO_ATTACK2, 'TORSO_DROP': unreal.ArenaMD3Anim.TORSO_DROP,
+    'TORSO_RAISE': unreal.ArenaMD3Anim.TORSO_RAISE, 'TORSO_STAND': unreal.ArenaMD3Anim.TORSO_STAND,
+    'TORSO_STAND2': unreal.ArenaMD3Anim.TORSO_STAND2, 'LEGS_WALKCR': unreal.ArenaMD3Anim.LEGS_WALK_CR,
+    'LEGS_WALK': unreal.ArenaMD3Anim.LEGS_WALK, 'LEGS_RUN': unreal.ArenaMD3Anim.LEGS_RUN,
+    'LEGS_BACK': unreal.ArenaMD3Anim.LEGS_BACK, 'LEGS_SWIM': unreal.ArenaMD3Anim.LEGS_SWIM,
+    'LEGS_JUMP': unreal.ArenaMD3Anim.LEGS_JUMP, 'LEGS_LAND': unreal.ArenaMD3Anim.LEGS_LAND,
+    'LEGS_JUMPB': unreal.ArenaMD3Anim.LEGS_JUMP_B, 'LEGS_LANDB': unreal.ArenaMD3Anim.LEGS_LAND_B,
+    'LEGS_IDLE': unreal.ArenaMD3Anim.LEGS_IDLE, 'LEGS_IDLECR': unreal.ArenaMD3Anim.LEGS_IDLE_CR,
+    'LEGS_TURN': unreal.ArenaMD3Anim.LEGS_TURN,
+}
+
+
+def make_tag_track(frames):
+    track = unreal.ArenaMD3TagTrack()
+    transforms = []
+    for f in frames:
+        if f is None:
+            transforms.append(unreal.Transform())
+            continue
+        lx, ly, lz = f['location']
+        qx, qy, qz, qw = f['rotation']
+        q = unreal.Quat(qx, qy, qz, qw)
+        s = f['scale']
+        transforms.append(unreal.Transform(location=unreal.Vector(lx, ly, lz),
+                                           rotation=q.rotator(), scale=unreal.Vector(s, s, s)))
+    track.set_editor_property('frames', transforms)
+    return track
+
+
+def set_skeletal_materials(mesh, mats):
+    """SkeletalMesh has no set_material() (that's StaticMesh-only) - the
+    'materials' array holds FSkeletalMaterial structs whose
+    material_interface must be mutated then written back as a whole array."""
+    slots = list(mesh.get_editor_property('materials'))
+    for idx, mat in enumerate(mats):
+        if idx >= len(slots):
+            break
+        slots[idx].set_editor_property('material_interface', mat)
+    mesh.set_editor_property('materials', slots)
+
+
+def materials_for_part(surface_map, slot_names):
+    """surfaceName->texturePath dict, ordered to match the mesh's own slots."""
+    out = []
+    for slot in slot_names:
+        out.append(material_for(surface_map.get(slot)))
+    return out
+
+
+for p in manifest.get('players', []):
+    model = p['model']
+    dest = f'{ROOT}/Players/{model.capitalize()}'
+
+    lower_mesh = import_gltf_skeletal(p['lower_gltf'], dest, f'SK_{model.capitalize()}_Lower')
+    upper_mesh = import_gltf_skeletal(p['upper_gltf'], dest, f'SK_{model.capitalize()}_Upper')
+    head_mesh = import_file(p['head_obj'], dest, f'SM_{model.capitalize()}_Head', combine_mesh=True)
+
+    if not (isinstance(lower_mesh, unreal.SkeletalMesh) and isinstance(upper_mesh, unreal.SkeletalMesh)
+            and isinstance(head_mesh, unreal.StaticMesh)):
+        unreal.log_warning(f'[OA] FAILED player model {model} (lower={type(lower_mesh).__name__}, '
+                            f'upper={type(upper_mesh).__name__}, head={type(head_mesh).__name__})')
+        continue
+
+    lower_slots = [str(sm.get_editor_property('imported_material_slot_name'))
+                   for sm in lower_mesh.get_editor_property('materials')]
+    upper_slots = [str(sm.get_editor_property('imported_material_slot_name'))
+                   for sm in upper_mesh.get_editor_property('materials')]
+    # NOTE: SkeletalMesh material slots use property name 'materials'
+    # (StaticMesh uses 'static_materials') - verified via API probe.
+    head_slots = [str(sm.get_editor_property('imported_material_slot_name'))
+                  for sm in head_mesh.get_editor_property('static_materials')]
+
+    skin_structs = []
+    for variant, parts in p['skins'].items():
+        sv = unreal.ArenaMD3SkinVariant()
+        sv.set_editor_properties({
+            'variant': variant,
+            'lower_materials': materials_for_part(parts['lower'], lower_slots),
+            'upper_materials': materials_for_part(parts['upper'], upper_slots),
+            'head_materials': materials_for_part(parts['head'], head_slots),
+        })
+        skin_structs.append(sv)
+        if variant == 'default':
+            set_skeletal_materials(lower_mesh, sv.get_editor_property('lower_materials'))
+            set_skeletal_materials(upper_mesh, sv.get_editor_property('upper_materials'))
+            for idx, mat in enumerate(sv.get_editor_property('head_materials')):
+                head_mesh.set_material(idx, mat)
+    eal.save_loaded_asset(lower_mesh)
+    eal.save_loaded_asset(upper_mesh)
+    eal.save_loaded_asset(head_mesh)
+
+    icon = import_file(p['icon'], f'{ROOT}/UI/Portraits', f'T_Icon_{model.capitalize()}') if p.get('icon') else None
+
+    anims = {}
+    for name, row in p['anims'].items():
+        anim_enum = ANIM_NAME_TO_ENUM.get(name)
+        if anim_enum is None:
+            unreal.log_warning(f'[OA] {model}: unknown anim name {name}')
+            continue
+        d = unreal.ArenaMD3AnimDef()
+        d.set_editor_properties({'first': row['first'], 'num': row['num'],
+                                 'looping': row['looping'], 'fps': row['fps']})
+        anims[anim_enum] = d
+
+    pmd_path = f'{dest}/PMD_{model.capitalize()}'
+    if eal.does_asset_exist(pmd_path):
+        eal.delete_asset(pmd_path)
+    factory = unreal.DataAssetFactory()
+    factory.set_editor_property('data_asset_class', unreal.ArenaPlayerModelData)
+    pmd = tools.create_asset(f'PMD_{model.capitalize()}', dest, unreal.ArenaPlayerModelData, factory)
+    pmd.set_editor_properties({
+        'model_name': model,
+        'sex': p['sex'],
+        'footstep_class': p['footstep_class'],
+        'lower_mesh': lower_mesh,
+        'upper_mesh': upper_mesh,
+        'head_mesh': head_mesh,
+        'anims': anims,
+        'tag_torso': make_tag_track(p['tag_tracks']['tag_torso']),
+        'tag_head': make_tag_track(p['tag_tracks']['tag_head']),
+        'tag_weapon': make_tag_track(p['tag_tracks']['tag_weapon']),
+        'skins': skin_structs,
+    })
+    if icon:
+        pmd.set_editor_property('icon', icon)
+    eal.save_loaded_asset(pmd)
+
+    # asserts: morph count == frames-1, slot coverage, non-empty fields (S0/A design doc)
+    # A part with 0 surfaces (verified: angelyss/neko upper.md3 - pure tag
+    # rigs, same idiom as weapon _hand.md3 files) has no geometry to morph
+    # at all, so 0 morph targets is CORRECT there, not a failure.
+    lower_morphs = lower_mesh.get_all_morph_target_names()
+    upper_morphs = upper_mesh.get_all_morph_target_names()
+    expect_lower = (p['lower_frames'] - 1) if lower_slots else 0
+    expect_upper = (p['upper_frames'] - 1) if upper_slots else 0
+    ok = (len(lower_morphs) == expect_lower and len(upper_morphs) == expect_upper
+          and len(anims) == 25 and len(skin_structs) == len(p['skins']))
+    unreal.log(f'[OA] player {model}: {"OK" if ok else "CHECK"} '
+               f'lower_morphs={len(lower_morphs)}/{expect_lower} '
+               f'upper_morphs={len(upper_morphs)}/{expect_upper} anims={len(anims)}/25 '
+               f'skins={len(skin_structs)} slots(lower/upper/head)={len(lower_slots)}/{len(upper_slots)}/{len(head_slots)}')
+    if not ok:
+        unreal.log_warning(f'[OA] player {model}: one or more sanity checks failed, see counts above')
 
 unreal.log('[OA] import complete')

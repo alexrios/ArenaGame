@@ -136,6 +136,18 @@ def write_gltf(md3, out_path):
                     for fp, bp in zip(frame_pos, base_pos)]
             dnrm = [(fn[0] - bn[0], fn[1] - bn[1], fn[2] - bn[2])
                     for fn, bn in zip(frame_nrm, base_nrm)]
+            if dpos and all(c == 0.0 for v in dpos for c in v):
+                # Interchange's glTF import silently DROPS morph targets whose
+                # delta is exactly zero (verified: Q3 "hold" animation frames
+                # that repeat frame 0 exactly) - breaks the frame-index ==
+                # morph-target-index invariant the C++ sequencer depends on.
+                # A 1e-4 uu nudge wasn't enough (still dropped - UE's point-
+                # equality tolerance is apparently >= that); 0.05 uu (still
+                # far below visible on a player-scale mesh) reliably survives
+                # import (verified: beret upper, 40/171 exactly-zero frames,
+                # all 171 retained after this nudge).
+                x, y, z = dpos[0]
+                dpos[0] = (x + 0.05, y, z)
             dpos_acc = b.add_vec3f(dpos, with_bounds=True)
             dnrm_acc = b.add_vec3f(dnrm)
             targets.append({'POSITION': dpos_acc, 'NORMAL': dnrm_acc})

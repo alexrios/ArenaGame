@@ -187,6 +187,41 @@ Waves: **wave 1** (pipeline bring-up): aggressor, blitzkrieg3, czest1dm + oa_bas
   data asset, then `ImportOAAssets.py` additions (glTF import, skin materials, data
   asset construction), then `ArenaMD3BodyComponent` runtime.
 
+- **Workstream A (import side) done - all 11 player models imported and verified.**
+  `ArenaPlayerModelData` Python API required two fixes to be constructible from
+  Python: (1) struct members must be `EditAnywhere`, not `EditDefaultsOnly` - the
+  latter rejects `set_editor_property` on a loose instance with no outer CDO,
+  which is exactly how `ImportOAAssets.py` builds `FArenaMD3AnimDef`/
+  `FArenaMD3TagTrack`/`FArenaMD3SkinVariant` before assigning them into the data
+  asset's map/array properties; (2) `unreal.Transform()`'s constructor takes a
+  **Rotator**, not a Quat, for its `rotation` param (`quat.rotator()` first).
+  `SkeletalMesh` has no `set_material()` (StaticMesh-only) - its `materials`
+  array holds `FSkeletalMaterial` structs whose `material_interface` must be
+  mutated then the whole array written back.
+
+  **Real, load-bearing bug found via full-batch testing**: UE 5.8's Interchange
+  glTF import **silently drops morph targets whose delta is exactly zero**
+  (verified: beret upper had 40/171 frames byte-identical to frame 0 - Q3 "hold"
+  frames in idle/stand animations - all 40 were missing after import, and the
+  missing indices matched the zero-delta frames exactly). This breaks the
+  frame-index == morph-target-index invariant the whole C++ sequencer design
+  depends on. A `1e-4` uu nudge on one vertex was **not enough** (still
+  dropped - UE's internal point-equality tolerance is apparently coarser than
+  that); `0.05` uu reliably survives and is nowhere near visible on a
+  player-scale mesh. Fixed in `md3_to_gltf.py`. Also confirmed: **Interchange
+  ignores our `extras.targetNames` and auto-generates its own morph target
+  names** (`<meshname>_<primIdx>_<targetIdx>_MorphTarget`) - `ArenaMD3BodyComponent`
+  must drive morph weights by **index**, not by name lookup.
+
+  Full batch result after both fixes: all 11 models `OK` (exact morph-target
+  counts, 25/25 anims, 3/3 skins) - including angelyss/neko, whose `upper.md3`
+  has **zero surfaces** (confirmed: a pure tag-carrier, exactly like weapon
+  `_hand.md3` files - their visible torso is baked into `lower.md3`, so 0
+  imported morph targets there is correct, not a failure; the sanity check
+  now accounts for this). Full FFA headless regression green after the import.
+  **Next**: `ArenaMD3BodyComponent` runtime (the actual Q3 sequencer in C++),
+  then wire it into `ArenaCharacter` (C2).
+
 ## Key risks & fallbacks
 
 - **Interchange glTF behavior in 5.8** (morphs on skinned glTF; UV1/COLOR_0 on GLB) — both probes run before any volume work; character fallback = CPU-lerp component (only the glTF writer is discarded); map fallback = in-editor `StaticMeshDescription` mesh building.

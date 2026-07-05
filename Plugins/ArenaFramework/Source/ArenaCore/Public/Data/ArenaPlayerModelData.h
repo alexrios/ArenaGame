@@ -33,18 +33,22 @@ struct FArenaMD3AnimDef
 {
 	GENERATED_BODY()
 
-	UPROPERTY(EditDefaultsOnly, Category = "Anim")
+	// EditAnywhere (not EditDefaultsOnly): these structs are constructed as
+	// loose instances by ImportOAAssets.py before being assigned into the
+	// owning data asset's map/array properties - EditDefaultsOnly struct
+	// members reject edits on an instance with no outer CDO.
+	UPROPERTY(EditAnywhere, Category = "Anim")
 	int32 First = 0;
 
-	UPROPERTY(EditDefaultsOnly, Category = "Anim")
+	UPROPERTY(EditAnywhere, Category = "Anim")
 	int32 Num = 1;
 
 	// Frames to loop over once the animation has played through (0 = hold
 	// on the last frame, e.g. deaths/jumps).
-	UPROPERTY(EditDefaultsOnly, Category = "Anim")
+	UPROPERTY(EditAnywhere, Category = "Anim")
 	int32 Looping = 0;
 
-	UPROPERTY(EditDefaultsOnly, Category = "Anim")
+	UPROPERTY(EditAnywhere, Category = "Anim")
 	float Fps = 15.0f;
 };
 
@@ -61,7 +65,7 @@ struct FArenaMD3TagTrack
 {
 	GENERATED_BODY()
 
-	UPROPERTY(EditDefaultsOnly, Category = "Tags")
+	UPROPERTY(EditAnywhere, Category = "Tags")
 	TArray<FTransform> Frames;
 };
 
@@ -76,16 +80,16 @@ struct FArenaMD3SkinVariant
 {
 	GENERATED_BODY()
 
-	UPROPERTY(EditDefaultsOnly, Category = "Skin")
+	UPROPERTY(EditAnywhere, Category = "Skin")
 	FName Variant;
 
-	UPROPERTY(EditDefaultsOnly, Category = "Skin")
+	UPROPERTY(EditAnywhere, Category = "Skin")
 	TArray<TObjectPtr<UMaterialInterface>> LowerMaterials;
 
-	UPROPERTY(EditDefaultsOnly, Category = "Skin")
+	UPROPERTY(EditAnywhere, Category = "Skin")
 	TArray<TObjectPtr<UMaterialInterface>> UpperMaterials;
 
-	UPROPERTY(EditDefaultsOnly, Category = "Skin")
+	UPROPERTY(EditAnywhere, Category = "Skin")
 	TArray<TObjectPtr<UMaterialInterface>> HeadMaterials;
 };
 
