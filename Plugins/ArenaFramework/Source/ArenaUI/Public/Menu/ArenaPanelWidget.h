@@ -24,6 +24,9 @@ public:
 	UFUNCTION() void ReturnToMainMenu();
 	UFUNCTION() void QuitGame();
 
+	// Opens the settings overlay above this panel.
+	UFUNCTION() void OpenSettings();
+
 protected:
 	virtual TSharedRef<SWidget> RebuildWidget() override;
 

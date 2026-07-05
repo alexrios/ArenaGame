@@ -12,6 +12,7 @@
 #include "Components/VerticalBox.h"
 #include "Components/VerticalBoxSlot.h"
 #include "Kismet/GameplayStatics.h"
+#include "Menu/ArenaSettingsWidget.h"
 #include "Kismet/KismetSystemLibrary.h"
 
 TSharedRef<SWidget> UArenaPanelWidget::RebuildWidget()
@@ -91,6 +92,16 @@ void UArenaPanelWidget::ReturnToMainMenu()
 	else
 	{
 		PC->ClientTravel(TEXT("/Game/Arena/Maps/L_MainMenu"), ETravelType::TRAVEL_Absolute);
+	}
+}
+
+void UArenaPanelWidget::OpenSettings()
+{
+	if (UArenaSettingsWidget* Settings =
+		CreateWidget<UArenaSettingsWidget>(GetOwningPlayer(), UArenaSettingsWidget::StaticClass()))
+	{
+		Settings->AddToViewport(30); // above the pause menu / end-game screen (10)
+		Settings->SetKeyboardFocus();
 	}
 }
 

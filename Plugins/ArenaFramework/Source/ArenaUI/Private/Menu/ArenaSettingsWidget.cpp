@@ -1,0 +1,351 @@
+// ArenaFramework
+
+#include "Menu/ArenaSettingsWidget.h"
+
+#include "Blueprint/WidgetTree.h"
+#include "Components/Button.h"
+#include "Components/HorizontalBox.h"
+#include "Components/HorizontalBoxSlot.h"
+#include "Components/Slider.h"
+#include "Components/TextBlock.h"
+#include "Components/VerticalBox.h"
+#include "Components/VerticalBoxSlot.h"
+#include "EnhancedInputSubsystems.h"
+#include "Input/ArenaDefaultInputLayout.h"
+#include "Player/ArenaCharacter.h"
+#include "Settings/ArenaGameUserSettings.h"
+#include "UserSettings/EnhancedInputUserSettings.h"
+
+namespace
+{
+	constexpr float MinFov = 70.0f;
+	constexpr float MaxFov = 130.0f;
+	constexpr float MinSensitivity = 0.1f;
+	constexpr float MaxSensitivity = 5.0f;
+
+	FText KeyDisplay(const FKey& Key)
+	{
+		return Key.IsValid() ? Key.GetDisplayName() : FText::FromString(TEXT("---"));
+	}
+}
+
+UArenaSettingsWidget::UArenaSettingsWidget(const FObjectInitializer& ObjectInitializer)
+	: Super(ObjectInitializer)
+{
+	bDimBackground = true;
+	SetIsFocusable(true);
+}
+
+UEnhancedInputUserSettings* UArenaSettingsWidget::GetUserSettings() const
+{
+	const APlayerController* PC = GetOwningPlayer();
+	if (const UEnhancedInputLocalPlayerSubsystem* Subsystem = PC
+		? ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(PC->GetLocalPlayer())
+		: nullptr)
+	{
+		return Subsystem->GetUserSettings();
+	}
+	return nullptr;
+}
+
+void UArenaSettingsWidget::BuildPanel(UVerticalBox* Column)
+{
+	AddTitle(Column, TEXT("SETTINGS"));
+
+	const UArenaGameUserSettings* Settings = UArenaGameUserSettings::Get();
+	const float Fov = Settings ? Settings->FieldOfView : UArenaGameUserSettings::DefaultFieldOfView;
+	const float Sensitivity = Settings ? Settings->MouseSensitivity : UArenaGameUserSettings::DefaultMouseSensitivity;
+
+	BuildSliderRow(Column, TEXT("Field of view"), MinFov, MaxFov, Fov,
+		GET_FUNCTION_NAME_CHECKED(UArenaSettingsWidget, OnFovChanged),
+		MutableView(FovSlider), MutableView(FovValueText));
+	FovValueText->SetText(FText::AsNumber(FMath::RoundToInt(Fov)));
+
+	BuildSliderRow(Column, TEXT("Mouse sensitivity"), MinSensitivity, MaxSensitivity, Sensitivity,
+		GET_FUNCTION_NAME_CHECKED(UArenaSettingsWidget, OnSensitivityChanged),
+		MutableView(SensitivitySlider), MutableView(SensitivityValueText));
+	SensitivityValueText->SetText(FText::FromString(FString::Printf(TEXT("%.2f"), Sensitivity)));
+
+	AddTitle(Column, TEXT("KEY BINDINGS"), 22);
+	BuildBindingRows(Column);
+
+	MakeButton(Column, TEXT("Reset to Defaults"), GET_FUNCTION_NAME_CHECKED(UArenaSettingsWidget, OnResetDefaults));
+	MakeButton(Column, TEXT("Back"), GET_FUNCTION_NAME_CHECKED(UArenaSettingsWidget, OnBack));
+}
+
+void UArenaSettingsWidget::BuildSliderRow(UVerticalBox* Parent, const FString& Label, float Min, float Max,
+	float Value, FName Handler, USlider*& OutSlider, UTextBlock*& OutValueText)
+{
+	UHorizontalBox* Row = WidgetTree->ConstructWidget<UHorizontalBox>();
+
+	UTextBlock* Text = WidgetTree->ConstructWidget<UTextBlock>();
+	Text->SetText(FText::FromString(Label));
+	UHorizontalBoxSlot* LabelSlot = Row->AddChildToHorizontalBox(Text);
+	LabelSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+	LabelSlot->SetVerticalAlignment(VAlign_Center);
+
+	OutSlider = WidgetTree->ConstructWidget<USlider>();
+	OutSlider->SetMinValue(Min);
+	OutSlider->SetMaxValue(Max);
+	OutSlider->SetValue(Value);
+	FScriptDelegate Delegate;
+	Delegate.BindUFunction(this, Handler);
+	OutSlider->OnValueChanged.Add(Delegate);
+	UHorizontalBoxSlot* SliderSlot = Row->AddChildToHorizontalBox(OutSlider);
+	SliderSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+	SliderSlot->SetVerticalAlignment(VAlign_Center);
+
+	OutValueText = WidgetTree->ConstructWidget<UTextBlock>();
+	UHorizontalBoxSlot* ValueSlot = Row->AddChildToHorizontalBox(OutValueText);
+	ValueSlot->SetPadding(FMargin(12.0f, 0.0f, 0.0f, 0.0f));
+	ValueSlot->SetVerticalAlignment(VAlign_Center);
+
+	UVerticalBoxSlot* RowSlot = Parent->AddChildToVerticalBox(Row);
+	RowSlot->SetPadding(FMargin(0.0f, 3.0f));
+	RowSlot->SetHorizontalAlignment(HAlign_Fill);
+}
+
+void UArenaSettingsWidget::BuildBindingRows(UVerticalBox* Parent)
+{
+	UEnhancedInputUserSettings* UserSettings = GetUserSettings();
+	if (!UserSettings)
+	{
+		UTextBlock* Text = WidgetTree->ConstructWidget<UTextBlock>();
+		Text->SetText(FText::FromString(TEXT("Key rebinding unavailable (user settings disabled)")));
+		Parent->AddChildToVerticalBox(Text);
+		return;
+	}
+
+	// Register the default layout so the key profile has rows even before a
+	// pawn ever spawned (main menu). Same mappable names as the character's
+	// context, so this merges instead of duplicating.
+	if (!RegisteredContext)
+	{
+		RegisteredContext = FArenaDefaultInputLayout::Build(this).Context;
+		UserSettings->RegisterInputMappingContext(RegisteredContext);
+	}
+
+	const UEnhancedPlayerMappableKeyProfile* Profile = UserSettings->GetActiveKeyProfile();
+	for (const FArenaBindingRow& BindingRow : FArenaDefaultInputLayout::BindingRows())
+	{
+		FMapPlayerKeyArgs Args;
+		Args.MappingName = BindingRow.MappingName;
+		Args.Slot = BindingRow.Slot;
+		const FPlayerKeyMapping* Mapping = Profile ? Profile->FindKeyMapping(Args) : nullptr;
+
+		UHorizontalBox* Row = WidgetTree->ConstructWidget<UHorizontalBox>();
+
+		UTextBlock* Label = WidgetTree->ConstructWidget<UTextBlock>();
+		Label->SetText(FText::FromString(BindingRow.DisplayName));
+		UHorizontalBoxSlot* LabelSlot = Row->AddChildToHorizontalBox(Label);
+		LabelSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+		LabelSlot->SetVerticalAlignment(VAlign_Center);
+
+		UButton* Button = WidgetTree->ConstructWidget<UButton>();
+		UTextBlock* KeyText = WidgetTree->ConstructWidget<UTextBlock>();
+		KeyText->SetText(Mapping ? KeyDisplay(Mapping->GetCurrentKey()) : FText::FromString(TEXT("---")));
+		KeyText->SetColorAndOpacity(FSlateColor(FLinearColor::Black));
+		Button->AddChild(KeyText);
+		FScriptDelegate Delegate;
+		Delegate.BindUFunction(this, GET_FUNCTION_NAME_CHECKED(UArenaSettingsWidget, OnBindingClicked));
+		Button->OnClicked.Add(Delegate);
+		UHorizontalBoxSlot* ButtonSlot = Row->AddChildToHorizontalBox(Button);
+		ButtonSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+		ButtonSlot->SetVerticalAlignment(VAlign_Center);
+
+		BindingLabels.Add(KeyText);
+		BindingButtons.Add(Button);
+
+		UVerticalBoxSlot* RowSlot = Parent->AddChildToVerticalBox(Row);
+		RowSlot->SetPadding(FMargin(0.0f, 2.0f));
+		RowSlot->SetHorizontalAlignment(HAlign_Fill);
+	}
+}
+
+void UArenaSettingsWidget::RefreshBindingLabels()
+{
+	UEnhancedInputUserSettings* UserSettings = GetUserSettings();
+	const UEnhancedPlayerMappableKeyProfile* Profile = UserSettings ? UserSettings->GetActiveKeyProfile() : nullptr;
+	if (!Profile)
+	{
+		return;
+	}
+
+	const TArray<FArenaBindingRow>& Rows = FArenaDefaultInputLayout::BindingRows();
+	for (int32 Index = 0; Index < BindingLabels.Num() && Index < Rows.Num(); ++Index)
+	{
+		FMapPlayerKeyArgs Args;
+		Args.MappingName = Rows[Index].MappingName;
+		Args.Slot = Rows[Index].Slot;
+		if (const FPlayerKeyMapping* Mapping = Profile->FindKeyMapping(Args))
+		{
+			BindingLabels[Index]->SetText(KeyDisplay(Mapping->GetCurrentKey()));
+		}
+	}
+}
+
+void UArenaSettingsWidget::OnBindingClicked()
+{
+	// OnClicked carries no sender; a click means the cursor is over the button.
+	for (int32 Index = 0; Index < BindingButtons.Num(); ++Index)
+	{
+		if (BindingButtons[Index]->IsHovered())
+		{
+			// Re-arming (or switching rows) while armed: restore the old label first.
+			if (ArmedRow != INDEX_NONE)
+			{
+				RefreshBindingLabels();
+			}
+			ArmedRow = Index;
+			BindingLabels[Index]->SetText(FText::FromString(TEXT("press a key...")));
+			SetKeyboardFocus();
+			return;
+		}
+	}
+}
+
+void UArenaSettingsWidget::CommitRebind(const FKey& NewKey)
+{
+	UEnhancedInputUserSettings* UserSettings = GetUserSettings();
+	const TArray<FArenaBindingRow>& Rows = FArenaDefaultInputLayout::BindingRows();
+	if (UserSettings && Rows.IsValidIndex(ArmedRow))
+	{
+		FMapPlayerKeyArgs Args;
+		Args.MappingName = Rows[ArmedRow].MappingName;
+		Args.Slot = Rows[ArmedRow].Slot;
+		Args.NewKey = NewKey;
+		FGameplayTagContainer FailureReason;
+		UserSettings->MapPlayerKey(Args, FailureReason);
+		UserSettings->ApplySettings();
+
+		// Rebuild live mappings so the new key works immediately in-match.
+		if (const APlayerController* PC = GetOwningPlayer())
+		{
+			if (UEnhancedInputLocalPlayerSubsystem* Subsystem =
+				ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(PC->GetLocalPlayer()))
+			{
+				Subsystem->RequestRebuildControlMappings();
+			}
+		}
+	}
+	ArmedRow = INDEX_NONE;
+	RefreshBindingLabels();
+}
+
+FReply UArenaSettingsWidget::NativeOnPreviewKeyDown(const FGeometry& InGeometry, const FKeyEvent& InKeyEvent)
+{
+	if (ArmedRow != INDEX_NONE)
+	{
+		if (InKeyEvent.GetKey() == EKeys::Escape)
+		{
+			ArmedRow = INDEX_NONE;
+			RefreshBindingLabels();
+		}
+		else
+		{
+			CommitRebind(InKeyEvent.GetKey());
+		}
+		return FReply::Handled();
+	}
+	if (InKeyEvent.GetKey() == EKeys::Escape)
+	{
+		OnBack();
+		return FReply::Handled();
+	}
+	return Super::NativeOnPreviewKeyDown(InGeometry, InKeyEvent);
+}
+
+FReply UArenaSettingsWidget::NativeOnPreviewMouseButtonDown(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent)
+{
+	if (ArmedRow != INDEX_NONE)
+	{
+		CommitRebind(InMouseEvent.GetEffectingButton());
+		return FReply::Handled();
+	}
+	return Super::NativeOnPreviewMouseButtonDown(InGeometry, InMouseEvent);
+}
+
+FReply UArenaSettingsWidget::NativeOnMouseWheel(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent)
+{
+	if (ArmedRow != INDEX_NONE)
+	{
+		CommitRebind(InMouseEvent.GetWheelDelta() > 0.0f ? EKeys::MouseScrollUp : EKeys::MouseScrollDown);
+		return FReply::Handled();
+	}
+	return Super::NativeOnMouseWheel(InGeometry, InMouseEvent);
+}
+
+void UArenaSettingsWidget::OnFovChanged(float Value)
+{
+	const float Fov = FMath::RoundToFloat(Value);
+	if (UArenaGameUserSettings* Settings = UArenaGameUserSettings::Get())
+	{
+		Settings->FieldOfView = Fov;
+	}
+	FovValueText->SetText(FText::AsNumber(FMath::RoundToInt(Fov)));
+	ApplyToPawn();
+}
+
+void UArenaSettingsWidget::OnSensitivityChanged(float Value)
+{
+	if (UArenaGameUserSettings* Settings = UArenaGameUserSettings::Get())
+	{
+		Settings->MouseSensitivity = Value;
+	}
+	SensitivityValueText->SetText(FText::FromString(FString::Printf(TEXT("%.2f"), Value)));
+}
+
+void UArenaSettingsWidget::ApplyToPawn()
+{
+	if (AArenaCharacter* Character = Cast<AArenaCharacter>(GetOwningPlayerPawn()))
+	{
+		Character->ApplyUserSettings();
+	}
+}
+
+void UArenaSettingsWidget::OnResetDefaults()
+{
+	if (UEnhancedInputUserSettings* UserSettings = GetUserSettings())
+	{
+		FGameplayTagContainer FailureReason;
+		UserSettings->ResetKeyProfileIdToDefault(UserSettings->GetActiveKeyProfileId(), FailureReason);
+		UserSettings->ApplySettings();
+	}
+	if (UArenaGameUserSettings* Settings = UArenaGameUserSettings::Get())
+	{
+		Settings->FieldOfView = UArenaGameUserSettings::DefaultFieldOfView;
+		Settings->MouseSensitivity = UArenaGameUserSettings::DefaultMouseSensitivity;
+		FovSlider->SetValue(Settings->FieldOfView);
+		FovValueText->SetText(FText::AsNumber(FMath::RoundToInt(Settings->FieldOfView)));
+		SensitivitySlider->SetValue(Settings->MouseSensitivity);
+		SensitivityValueText->SetText(FText::FromString(
+			FString::Printf(TEXT("%.2f"), Settings->MouseSensitivity)));
+	}
+	ArmedRow = INDEX_NONE;
+	RefreshBindingLabels();
+	ApplyToPawn();
+}
+
+void UArenaSettingsWidget::SaveAll()
+{
+	if (UEnhancedInputUserSettings* UserSettings = GetUserSettings())
+	{
+		UserSettings->SaveSettings();
+	}
+	if (UArenaGameUserSettings* Settings = UArenaGameUserSettings::Get())
+	{
+		Settings->SaveSettings();
+	}
+}
+
+void UArenaSettingsWidget::OnBack()
+{
+	SaveAll();
+	RemoveFromParent();
+}
+
+void UArenaSettingsWidget::NativeDestruct()
+{
+	SaveAll();
+	Super::NativeDestruct();
+}

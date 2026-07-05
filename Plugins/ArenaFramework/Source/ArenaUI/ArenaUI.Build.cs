@@ -15,6 +15,7 @@ public class ArenaUI : ModuleRules
 			"Engine",
 			"ArenaCore",
 			"ArenaGameplay",
+			"EnhancedInput",
 			"InputCore",
 			"UMG",
 			"Slate",

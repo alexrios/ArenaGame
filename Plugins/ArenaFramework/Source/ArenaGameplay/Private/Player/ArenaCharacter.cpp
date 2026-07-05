@@ -10,7 +10,9 @@
 #include "InputAction.h"
 #include "InputActionValue.h"
 #include "InputMappingContext.h"
-#include "InputModifiers.h"
+#include "Input/ArenaDefaultInputLayout.h"
+#include "Settings/ArenaGameUserSettings.h"
+#include "UserSettings/EnhancedInputUserSettings.h"
 #include "Attributes/ArenaHealthSet.h"
 #include "Modes/ArenaGameMode.h"
 #include "Movement/ArenaCharacterMovementComponent.h"
@@ -244,9 +246,17 @@ void AArenaCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComp
 			ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(PC->GetLocalPlayer()))
 		{
 			Subsystem->ClearAllMappings();
+			// Register with user settings first so saved rebinds override the
+			// defaults when the mappings are built.
+			if (UEnhancedInputUserSettings* UserSettings = Subsystem->GetUserSettings())
+			{
+				UserSettings->RegisterInputMappingContext(DefaultInputContext);
+			}
 			Subsystem->AddMappingContext(DefaultInputContext, 0);
 		}
 	}
+
+	ApplyUserSettings();
 
 	UEnhancedInputComponent* Input = CastChecked<UEnhancedInputComponent>(PlayerInputComponent);
 	Input->BindAction(MoveAction, ETriggerEvent::Triggered, this, &AArenaCharacter::Input_Move);
@@ -269,74 +279,24 @@ void AArenaCharacter::BuildDefaultInput()
 		return;
 	}
 
-	MoveAction = NewObject<UInputAction>(this, TEXT("IA_Arena_Move"));
-	MoveAction->ValueType = EInputActionValueType::Axis2D;
+	const FArenaDefaultInputLayout Layout = FArenaDefaultInputLayout::Build(this);
+	DefaultInputContext = Layout.Context;
+	MoveAction = Layout.Move;
+	LookAction = Layout.Look;
+	JumpAction = Layout.Jump;
+	CrouchAction = Layout.Crouch;
+	FireAction = Layout.Fire;
+	NextWeaponAction = Layout.NextWeapon;
+	PrevWeaponAction = Layout.PrevWeapon;
+	ScoreboardAction = Layout.Scoreboard;
+}
 
-	LookAction = NewObject<UInputAction>(this, TEXT("IA_Arena_Look"));
-	LookAction->ValueType = EInputActionValueType::Axis2D;
-
-	JumpAction = NewObject<UInputAction>(this, TEXT("IA_Arena_Jump"));
-	JumpAction->ValueType = EInputActionValueType::Boolean;
-
-	CrouchAction = NewObject<UInputAction>(this, TEXT("IA_Arena_Crouch"));
-	CrouchAction->ValueType = EInputActionValueType::Boolean;
-
-	DefaultInputContext = NewObject<UInputMappingContext>(this, TEXT("IMC_Arena_Default"));
-
-	// Move: X = right, Y = forward (UE template convention).
+void AArenaCharacter::ApplyUserSettings()
+{
+	if (const UArenaGameUserSettings* Settings = UArenaGameUserSettings::Get())
 	{
-		// W -> +Y
-		FEnhancedActionKeyMapping& W = DefaultInputContext->MapKey(MoveAction, EKeys::W);
-		UInputModifierSwizzleAxis* SwizzleW = NewObject<UInputModifierSwizzleAxis>(this);
-		SwizzleW->Order = EInputAxisSwizzle::YXZ;
-		W.Modifiers.Add(SwizzleW);
-
-		// S -> -Y
-		FEnhancedActionKeyMapping& S = DefaultInputContext->MapKey(MoveAction, EKeys::S);
-		UInputModifierSwizzleAxis* SwizzleS = NewObject<UInputModifierSwizzleAxis>(this);
-		SwizzleS->Order = EInputAxisSwizzle::YXZ;
-		S.Modifiers.Add(SwizzleS);
-		S.Modifiers.Add(NewObject<UInputModifierNegate>(this));
-
-		// D -> +X
-		DefaultInputContext->MapKey(MoveAction, EKeys::D);
-
-		// A -> -X
-		FEnhancedActionKeyMapping& A = DefaultInputContext->MapKey(MoveAction, EKeys::A);
-		A.Modifiers.Add(NewObject<UInputModifierNegate>(this));
+		FirstPersonCamera->SetFieldOfView(Settings->FieldOfView);
 	}
-
-	// Look: mouse XY; negate Y so mouse-up looks up.
-	{
-		FEnhancedActionKeyMapping& Mouse = DefaultInputContext->MapKey(LookAction, EKeys::Mouse2D);
-		UInputModifierNegate* NegateY = NewObject<UInputModifierNegate>(this);
-		NegateY->bX = false;
-		NegateY->bY = true;
-		NegateY->bZ = false;
-		Mouse.Modifiers.Add(NegateY);
-	}
-
-	DefaultInputContext->MapKey(JumpAction, EKeys::SpaceBar);
-	DefaultInputContext->MapKey(CrouchAction, EKeys::LeftControl);
-	DefaultInputContext->MapKey(CrouchAction, EKeys::C);
-
-	FireAction = NewObject<UInputAction>(this, TEXT("IA_Arena_Fire"));
-	FireAction->ValueType = EInputActionValueType::Boolean;
-	DefaultInputContext->MapKey(FireAction, EKeys::LeftMouseButton);
-
-	NextWeaponAction = NewObject<UInputAction>(this, TEXT("IA_Arena_NextWeapon"));
-	NextWeaponAction->ValueType = EInputActionValueType::Boolean;
-	DefaultInputContext->MapKey(NextWeaponAction, EKeys::MouseScrollUp);
-	DefaultInputContext->MapKey(NextWeaponAction, EKeys::E);
-
-	PrevWeaponAction = NewObject<UInputAction>(this, TEXT("IA_Arena_PrevWeapon"));
-	PrevWeaponAction->ValueType = EInputActionValueType::Boolean;
-	DefaultInputContext->MapKey(PrevWeaponAction, EKeys::MouseScrollDown);
-	DefaultInputContext->MapKey(PrevWeaponAction, EKeys::Q);
-
-	ScoreboardAction = NewObject<UInputAction>(this, TEXT("IA_Arena_Scoreboard"));
-	ScoreboardAction->ValueType = EInputActionValueType::Boolean;
-	DefaultInputContext->MapKey(ScoreboardAction, EKeys::Tab);
 }
 
 void AArenaCharacter::Input_ScoreboardShow(const FInputActionValue& Value)
@@ -391,8 +351,10 @@ void AArenaCharacter::Input_Move(const FInputActionValue& Value)
 void AArenaCharacter::Input_Look(const FInputActionValue& Value)
 {
 	const FVector2D Axis = Value.Get<FVector2D>();
-	AddControllerYawInput(Axis.X);
-	AddControllerPitchInput(Axis.Y);
+	const UArenaGameUserSettings* Settings = UArenaGameUserSettings::Get();
+	const float Sensitivity = Settings ? Settings->MouseSensitivity : 1.0f;
+	AddControllerYawInput(Axis.X * Sensitivity);
+	AddControllerPitchInput(Axis.Y * Sensitivity);
 }
 
 void AArenaCharacter::Input_CrouchStart(const FInputActionValue& Value)
