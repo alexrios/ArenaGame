@@ -24,6 +24,12 @@ void UArenaWeaponComponent::BeginPlay()
 		// Q3 spawns holding the Machinegun, not the Gauntlet: equip the last slot.
 		CurrentWeaponIndex = FMath::Max(0, Weapons.Num() - 1);
 	}
+	OnCurrentWeaponChanged.Broadcast();
+}
+
+void UArenaWeaponComponent::OnRep_CurrentWeapon()
+{
+	OnCurrentWeaponChanged.Broadcast();
 }
 
 void UArenaWeaponComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
@@ -65,6 +71,7 @@ void UArenaWeaponComponent::AddWeapon(TSubclassOf<UArenaWeaponDefinition> Weapon
 	{
 		CurrentWeaponIndex = Weapons.IndexOfByKey(WeaponClass);
 	}
+	OnCurrentWeaponChanged.Broadcast();
 }
 
 void UArenaWeaponComponent::EquipWeapon(TSubclassOf<UArenaWeaponDefinition> WeaponClass)
@@ -95,6 +102,7 @@ void UArenaWeaponComponent::SetWeaponIndex(int32 NewIndex)
 	}
 
 	CurrentWeaponIndex = NewIndex; // local echo for responsiveness; server value replicates
+	OnCurrentWeaponChanged.Broadcast();
 	if (GetOwnerRole() != ROLE_Authority)
 	{
 		ServerSetWeaponIndex(NewIndex);
@@ -106,6 +114,7 @@ void UArenaWeaponComponent::ServerSetWeaponIndex_Implementation(int32 NewIndex)
 	if (Weapons.IsValidIndex(NewIndex))
 	{
 		CurrentWeaponIndex = NewIndex;
+		OnCurrentWeaponChanged.Broadcast();
 	}
 }
 

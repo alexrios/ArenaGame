@@ -5,6 +5,8 @@
 #include "Abilities/ArenaAbilitySystemComponent.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
 #include "InputAction.h"
@@ -51,12 +53,58 @@ AArenaCharacter::AArenaCharacter(const FObjectInitializer& ObjectInitializer)
 	FirstPersonCamera->SetRelativeLocation(FVector(0.0f, 0.0f, BaseEyeHeight));
 	FirstPersonCamera->bUsePawnControlRotation = true;
 
+	FirstPersonWeaponMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("FirstPersonWeaponMesh"));
+	FirstPersonWeaponMesh->SetupAttachment(FirstPersonCamera);
+	FirstPersonWeaponMesh->SetRelativeLocation(FirstPersonWeaponOffset);
+	FirstPersonWeaponMesh->SetOnlyOwnerSee(true);
+	FirstPersonWeaponMesh->SetCastShadow(false);
+	FirstPersonWeaponMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+
+	ThirdPersonWeaponMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("ThirdPersonWeaponMesh"));
+	ThirdPersonWeaponMesh->SetupAttachment(GetMesh(), TEXT("hand_r"));
+	ThirdPersonWeaponMesh->SetRelativeLocationAndRotation(ThirdPersonWeaponOffset, ThirdPersonWeaponRotation);
+	ThirdPersonWeaponMesh->SetOwnerNoSee(true);
+	ThirdPersonWeaponMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+
 	WeaponComponent = CreateDefaultSubobject<UArenaWeaponComponent>(TEXT("WeaponComponent"));
 	// Q3 spawn loadout: Gauntlet + Machinegun; everything else comes from pickups.
 	WeaponComponent->DefaultWeapons = {
 		UArenaWD_Gauntlet::StaticClass(),
 		UArenaWD_Machinegun::StaticClass()
 	};
+}
+
+void AArenaCharacter::BeginPlay()
+{
+	Super::BeginPlay();
+	WeaponComponent->OnCurrentWeaponChanged.AddUObject(this, &AArenaCharacter::RefreshWeaponMeshes);
+	RefreshWeaponMeshes();
+}
+
+void AArenaCharacter::RefreshWeaponMeshes()
+{
+	const UArenaWeaponDefinition* Weapon = WeaponComponent->GetCurrentWeapon();
+	UStaticMesh* WeaponMesh = (Weapon && !Weapon->WorldMesh.IsNull())
+		? Weapon->WorldMesh.LoadSynchronous() : nullptr;
+
+	const bool bChanged = FirstPersonWeaponMesh->GetStaticMesh() != WeaponMesh;
+	FirstPersonWeaponMesh->SetStaticMesh(WeaponMesh);
+	ThirdPersonWeaponMesh->SetStaticMesh(WeaponMesh);
+	// Editor-tuned offsets land after the constructor snapshot; re-apply.
+	FirstPersonWeaponMesh->SetRelativeLocation(FirstPersonWeaponOffset);
+	ThirdPersonWeaponMesh->SetRelativeLocationAndRotation(ThirdPersonWeaponOffset, ThirdPersonWeaponRotation);
+
+	// Q3 weapon-change blip, local player only.
+	if (bWeaponMeshInitialized && bChanged && IsLocallyControlled() && !bDead)
+	{
+		static const FSoftObjectPath ChangeSoundPath(
+			TEXT("/Game/Arena/OA/Sounds/Weapons/S_WeaponChange.S_WeaponChange"));
+		if (USoundBase* ChangeSound = Cast<USoundBase>(ChangeSoundPath.TryLoad()))
+		{
+			UGameplayStatics::PlaySound2D(this, ChangeSound);
+		}
+	}
+	bWeaponMeshInitialized = true;
 }
 
 void AArenaCharacter::PlayFireEffects()
@@ -183,6 +231,10 @@ void AArenaCharacter::PlayDeathEffects()
 	GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	GetCharacterMovement()->StopMovementImmediately();
 	GetCharacterMovement()->DisableMovement();
+
+	// View model goes away; the hand weapon stays on the corpse for everyone.
+	FirstPersonWeaponMesh->SetHiddenInGame(true);
+	ThirdPersonWeaponMesh->SetOwnerNoSee(false);
 
 	USkeletalMeshComponent* Body = GetMesh();
 	Body->SetOwnerNoSee(false); // you get to see your own corpse (Q3 death cam vibe)

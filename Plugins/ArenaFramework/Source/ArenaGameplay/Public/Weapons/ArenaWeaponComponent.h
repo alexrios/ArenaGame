@@ -51,18 +51,25 @@ public:
 	UPROPERTY(EditDefaultsOnly, Category = "Arena|Weapons")
 	TArray<TSubclassOf<UArenaWeaponDefinition>> DefaultWeapons;
 
+	// Fires on every machine whenever the equipped weapon (or the owned list)
+	// changes - cosmetic listeners (hand meshes, HUD) refresh from it.
+	FSimpleMulticastDelegate OnCurrentWeaponChanged;
+
 protected:
 	virtual void BeginPlay() override;
 
 	// Owned weapons at runtime, sorted by WeaponSlot (Q3 weapon order).
-	UPROPERTY(Replicated)
+	UPROPERTY(ReplicatedUsing = OnRep_CurrentWeapon)
 	TArray<TSubclassOf<UArenaWeaponDefinition>> Weapons;
 	UFUNCTION(Server, Reliable)
 	void ServerSetWeaponIndex(int32 NewIndex);
 
 	void SetWeaponIndex(int32 NewIndex);
 
-	UPROPERTY(Replicated)
+	UFUNCTION()
+	void OnRep_CurrentWeapon();
+
+	UPROPERTY(ReplicatedUsing = OnRep_CurrentWeapon)
 	int32 CurrentWeaponIndex = 0;
 
 	float LastFireTime = -1000.0f;

@@ -10,6 +10,7 @@ class UArenaAbilitySystemComponent;
 class UArenaCharacterMovementComponent;
 class UArenaWeaponComponent;
 class UCameraComponent;
+class UStaticMeshComponent;
 class UInputAction;
 class UInputMappingContext;
 struct FInputActionValue;
@@ -53,6 +54,8 @@ public:
 	// Re-reads UArenaGameUserSettings (FOV) - called on spawn and live by the
 	// settings screen.
 	void ApplyUserSettings();
+
+	virtual void BeginPlay() override;
 
 	// Fire feedback: owner plays immediately (predicted); server multicasts to remotes.
 	void PlayFireEffects();
@@ -100,6 +103,30 @@ protected:
 	void Input_PrevWeapon(const FInputActionValue& Value);
 	void Input_ScoreboardShow(const FInputActionValue& Value);
 	void Input_ScoreboardHide(const FInputActionValue& Value);
+
+	// Equipped-weapon visuals (UArenaWeaponDefinition::WorldMesh): a view model
+	// only the owner sees, and a hand-attached model everyone else sees.
+	void RefreshWeaponMeshes();
+
+	UPROPERTY(VisibleAnywhere, Category = "Arena|Weapons")
+	TObjectPtr<UStaticMeshComponent> FirstPersonWeaponMesh;
+
+	UPROPERTY(VisibleAnywhere, Category = "Arena|Weapons")
+	TObjectPtr<UStaticMeshComponent> ThirdPersonWeaponMesh;
+
+	// Camera-relative view-model pose (Q3-style: right and below the eye).
+	UPROPERTY(EditDefaultsOnly, Category = "Arena|Weapons")
+	FVector FirstPersonWeaponOffset = FVector(30.0f, 14.0f, -16.0f);
+
+	// hand_r-relative pose; MD3 weapons are X-forward, origin at the grip.
+	UPROPERTY(EditDefaultsOnly, Category = "Arena|Weapons")
+	FVector ThirdPersonWeaponOffset = FVector(8.0f, 4.0f, 0.0f);
+
+	UPROPERTY(EditDefaultsOnly, Category = "Arena|Weapons")
+	FRotator ThirdPersonWeaponRotation = FRotator(0.0f, 0.0f, 90.0f);
+
+	// Suppresses the switch sound on the initial loadout refresh.
+	bool bWeaponMeshInitialized = false;
 
 	UPROPERTY(VisibleAnywhere, Category = "Arena|Weapons")
 	TObjectPtr<UArenaWeaponComponent> WeaponComponent;
