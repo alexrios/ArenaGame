@@ -24,6 +24,10 @@ public:
 	float LastHitConfirmTime = -100.0f;
 
 protected:
+	// Subclasses that show a UMG end-game screen keep the canvas scoreboard but
+	// drop the painted winner/restart text.
+	bool bUseCanvasResults = true;
+
 	void DrawStatusCluster(const APawn* Pawn);
 	void DrawMatchInfo();
 	void DrawKillFeed();

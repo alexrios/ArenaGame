@@ -32,6 +32,24 @@ void AArenaGameMode::InitGame(const FString& MapName, const FString& Options, FS
 	TimeLimitSeconds = UGameplayStatics::GetIntOption(Options, TEXT("timelimit"), Settings->TimeLimitMinutes) * 60;
 	WarmupSeconds = UGameplayStatics::GetIntOption(Options, TEXT("warmup"),
 		FMath::RoundToInt(Settings->WarmupDuration));
+
+	// Widget-capable HUD from ArenaUI (soft ref: no upward module dependency).
+	if (!Settings->MatchHUDClassOverride.IsNull())
+	{
+		if (UClass* LoadedHUD = Settings->MatchHUDClassOverride.LoadSynchronous())
+		{
+			HUDClass = LoadedHUD;
+		}
+	}
+}
+
+void AArenaGameMode::RequestImmediateRestart()
+{
+	if (GetMatchState() == MatchState::WaitingPostMatch)
+	{
+		GetWorldTimerManager().ClearTimer(RestartTimerHandle);
+		TravelToRestart();
+	}
 }
 
 void AArenaGameMode::HandleMatchHasStarted()

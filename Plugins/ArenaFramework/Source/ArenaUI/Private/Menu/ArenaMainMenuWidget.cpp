@@ -4,70 +4,37 @@
 
 #include "Blueprint/WidgetTree.h"
 #include "Components/Button.h"
-#include "Components/ButtonSlot.h"
-#include "Components/CanvasPanel.h"
-#include "Components/CanvasPanelSlot.h"
+#include "Components/ComboBoxString.h"
 #include "Components/EditableTextBox.h"
 #include "Components/HorizontalBox.h"
 #include "Components/HorizontalBoxSlot.h"
 #include "Components/TextBlock.h"
 #include "Components/VerticalBox.h"
 #include "Components/VerticalBoxSlot.h"
+#include "Components/WidgetSwitcher.h"
 #include "Kismet/GameplayStatics.h"
-#include "Kismet/KismetSystemLibrary.h"
 
-TSharedRef<SWidget> UArenaMainMenuWidget::RebuildWidget()
+void UArenaMainMenuWidget::BuildPanel(UVerticalBox* Column)
 {
-	if (WidgetTree && !WidgetTree->RootWidget)
-	{
-		BuildHierarchy();
-	}
-	return Super::RebuildWidget();
+	Switcher = WidgetTree->ConstructWidget<UWidgetSwitcher>();
+	Column->AddChildToVerticalBox(Switcher);
+
+	UVerticalBox* MainPage = WidgetTree->ConstructWidget<UVerticalBox>();
+	Switcher->AddChild(MainPage);
+	BuildMainPage(MainPage);
+
+	UVerticalBox* CreatePage = WidgetTree->ConstructWidget<UVerticalBox>();
+	Switcher->AddChild(CreatePage);
+	BuildCreatePage(CreatePage);
+
+	Switcher->SetActiveWidgetIndex(0);
 }
 
-UButton* UArenaMainMenuWidget::MakeButton(UVerticalBox* Parent, const FString& Label, FName Handler)
+void UArenaMainMenuWidget::BuildMainPage(UVerticalBox* Page)
 {
-	UButton* Button = WidgetTree->ConstructWidget<UButton>();
-	UTextBlock* Text = WidgetTree->ConstructWidget<UTextBlock>();
-	Text->SetText(FText::FromString(Label));
-	Text->SetColorAndOpacity(FSlateColor(FLinearColor::Black));
-	Button->AddChild(Text);
+	AddTitle(Page, TEXT("ARENA"), 48);
 
-	FScriptDelegate Delegate;
-	Delegate.BindUFunction(this, Handler);
-	Button->OnClicked.Add(Delegate);
-
-	UVerticalBoxSlot* BoxSlot = Parent->AddChildToVerticalBox(Button);
-	BoxSlot->SetPadding(FMargin(0.0f, 4.0f));
-	BoxSlot->SetHorizontalAlignment(HAlign_Fill);
-	return Button;
-}
-
-void UArenaMainMenuWidget::BuildHierarchy()
-{
-	UCanvasPanel* Root = WidgetTree->ConstructWidget<UCanvasPanel>();
-	WidgetTree->RootWidget = Root;
-
-	UVerticalBox* Column = WidgetTree->ConstructWidget<UVerticalBox>();
-	UCanvasPanelSlot* ColumnSlot = Root->AddChildToCanvas(Column);
-	ColumnSlot->SetAnchors(FAnchors(0.5f, 0.5f));
-	ColumnSlot->SetAlignment(FVector2D(0.5f, 0.5f));
-	ColumnSlot->SetAutoSize(true);
-
-	UTextBlock* Title = WidgetTree->ConstructWidget<UTextBlock>();
-	Title->SetText(FText::FromString(TEXT("ARENA")));
-	FSlateFontInfo TitleFont = Title->GetFont();
-	TitleFont.Size = 48;
-	Title->SetFont(TitleFont);
-	UVerticalBoxSlot* TitleSlot = Column->AddChildToVerticalBox(Title);
-	TitleSlot->SetPadding(FMargin(0.0f, 0.0f, 0.0f, 24.0f));
-	TitleSlot->SetHorizontalAlignment(HAlign_Center);
-
-	MakeButton(Column, TEXT("Host Free For All"), GET_FUNCTION_NAME_CHECKED(UArenaMainMenuWidget, OnHostFFA));
-	MakeButton(Column, TEXT("Host Team Deathmatch"), GET_FUNCTION_NAME_CHECKED(UArenaMainMenuWidget, OnHostTDM));
-	MakeButton(Column, TEXT("Host Duel"), GET_FUNCTION_NAME_CHECKED(UArenaMainMenuWidget, OnHostDuel));
-	MakeButton(Column, TEXT("Host Capture The Flag"), GET_FUNCTION_NAME_CHECKED(UArenaMainMenuWidget, OnHostCTF));
-	MakeButton(Column, TEXT("Movement Gym"), GET_FUNCTION_NAME_CHECKED(UArenaMainMenuWidget, OnGym));
+	MakeButton(Page, TEXT("Play"), GET_FUNCTION_NAME_CHECKED(UArenaMainMenuWidget, OnPlay));
 
 	UHorizontalBox* JoinRow = WidgetTree->ConstructWidget<UHorizontalBox>();
 	IpBox = WidgetTree->ConstructWidget<UEditableTextBox>();
@@ -86,24 +53,116 @@ void UArenaMainMenuWidget::BuildHierarchy()
 	JoinButton->OnClicked.Add(JoinDelegate);
 	JoinRow->AddChildToHorizontalBox(JoinButton);
 
-	UVerticalBoxSlot* JoinRowSlot = Column->AddChildToVerticalBox(JoinRow);
+	UVerticalBoxSlot* JoinRowSlot = Page->AddChildToVerticalBox(JoinRow);
 	JoinRowSlot->SetPadding(FMargin(0.0f, 16.0f, 0.0f, 4.0f));
 	JoinRowSlot->SetHorizontalAlignment(HAlign_Fill);
 
-	MakeButton(Column, TEXT("Quit"), GET_FUNCTION_NAME_CHECKED(UArenaMainMenuWidget, OnQuit));
+	MakeButton(Page, TEXT("Quit"), GET_FUNCTION_NAME_CHECKED(UArenaPanelWidget, QuitGame));
 }
 
-void UArenaMainMenuWidget::HostMatch(const FString& Map, const FString& Mode)
+UComboBoxString* UArenaMainMenuWidget::MakeCombo(const TArray<FString>& Options, const FString& Default)
 {
-	UGameplayStatics::OpenLevel(this, FName(*Map), true,
-		FString::Printf(TEXT("listen?game=%s"), *Mode));
+	UComboBoxString* Combo = WidgetTree->ConstructWidget<UComboBoxString>();
+	for (const FString& Option : Options)
+	{
+		Combo->AddOption(Option);
+	}
+	Combo->SetSelectedOption(Default);
+	return Combo;
 }
 
-void UArenaMainMenuWidget::OnHostFFA() { HostMatch(TEXT("DM_Crossfire"), TEXT("ffa")); }
-void UArenaMainMenuWidget::OnHostTDM() { HostMatch(TEXT("DM_Crossfire"), TEXT("tdm")); }
-void UArenaMainMenuWidget::OnHostDuel() { HostMatch(TEXT("DM_Crossfire"), TEXT("duel")); }
-void UArenaMainMenuWidget::OnHostCTF() { HostMatch(TEXT("CTF_Face"), TEXT("ctf")); }
-void UArenaMainMenuWidget::OnGym() { HostMatch(TEXT("L_MovementGym"), TEXT("ffa")); }
+void UArenaMainMenuWidget::MakeRow(UVerticalBox* Parent, const FString& Label, UWidget* Control)
+{
+	UHorizontalBox* Row = WidgetTree->ConstructWidget<UHorizontalBox>();
+
+	UTextBlock* Text = WidgetTree->ConstructWidget<UTextBlock>();
+	Text->SetText(FText::FromString(Label));
+	UHorizontalBoxSlot* LabelSlot = Row->AddChildToHorizontalBox(Text);
+	LabelSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+	LabelSlot->SetVerticalAlignment(VAlign_Center);
+
+	UHorizontalBoxSlot* ControlSlot = Row->AddChildToHorizontalBox(Control);
+	ControlSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+	ControlSlot->SetVerticalAlignment(VAlign_Center);
+
+	UVerticalBoxSlot* RowSlot = Parent->AddChildToVerticalBox(Row);
+	RowSlot->SetPadding(FMargin(0.0f, 3.0f));
+	RowSlot->SetHorizontalAlignment(HAlign_Fill);
+}
+
+void UArenaMainMenuWidget::BuildCreatePage(UVerticalBox* Page)
+{
+	AddTitle(Page, TEXT("CREATE GAME"), 32);
+
+	ModeCombo = MakeCombo({ TEXT("FFA"), TEXT("TDM"), TEXT("Duel"), TEXT("CTF") }, TEXT("FFA"));
+	ModeCombo->OnSelectionChanged.AddDynamic(this, &UArenaMainMenuWidget::OnModeChanged);
+	MakeRow(Page, TEXT("Mode"), ModeCombo);
+
+	MapCombo = MakeCombo({ TEXT("DM_Crossfire"), TEXT("CTF_Face"), TEXT("L_MovementGym") }, TEXT("DM_Crossfire"));
+	MakeRow(Page, TEXT("Map"), MapCombo);
+
+	BotsCombo = MakeCombo({ TEXT("0"), TEXT("1"), TEXT("2"), TEXT("3"), TEXT("4"),
+		TEXT("5"), TEXT("6"), TEXT("7"), TEXT("8") }, TEXT("3"));
+	MakeRow(Page, TEXT("Bots"), BotsCombo);
+
+	SkillCombo = MakeCombo({ TEXT("1"), TEXT("2"), TEXT("3"), TEXT("4"), TEXT("5") }, TEXT("3"));
+	MakeRow(Page, TEXT("Bot skill"), SkillCombo);
+
+	ScoreLimitBox = WidgetTree->ConstructWidget<UEditableTextBox>();
+	ScoreLimitBox->SetText(FText::FromString(TEXT("20")));
+	MakeRow(Page, TEXT("Score limit"), ScoreLimitBox);
+
+	TimeLimitBox = WidgetTree->ConstructWidget<UEditableTextBox>();
+	TimeLimitBox->SetText(FText::FromString(TEXT("0")));
+	MakeRow(Page, TEXT("Time limit (min)"), TimeLimitBox);
+
+	WarmupBox = WidgetTree->ConstructWidget<UEditableTextBox>();
+	WarmupBox->SetText(FText::FromString(TEXT("20")));
+	MakeRow(Page, TEXT("Warmup (sec)"), WarmupBox);
+
+	MakeButton(Page, TEXT("Start"), GET_FUNCTION_NAME_CHECKED(UArenaMainMenuWidget, OnStart));
+	MakeButton(Page, TEXT("Back"), GET_FUNCTION_NAME_CHECKED(UArenaMainMenuWidget, OnBack));
+}
+
+void UArenaMainMenuWidget::OnPlay()
+{
+	Switcher->SetActiveWidgetIndex(1);
+}
+
+void UArenaMainMenuWidget::OnBack()
+{
+	Switcher->SetActiveWidgetIndex(0);
+}
+
+void UArenaMainMenuWidget::OnModeChanged(FString SelectedItem, ESelectInfo::Type SelectionType)
+{
+	// Keep map and mode compatible: CTF needs the two-base map, others don't want it.
+	if (SelectedItem == TEXT("CTF"))
+	{
+		MapCombo->SetSelectedOption(TEXT("CTF_Face"));
+	}
+	else if (MapCombo->GetSelectedOption() == TEXT("CTF_Face"))
+	{
+		MapCombo->SetSelectedOption(TEXT("DM_Crossfire"));
+	}
+}
+
+void UArenaMainMenuWidget::OnStart()
+{
+	const FString Mode = ModeCombo->GetSelectedOption().ToLower();
+	const FString Map = MapCombo->GetSelectedOption();
+	const int32 ScoreLimit = FCString::Atoi(*ScoreLimitBox->GetText().ToString());
+	const int32 TimeLimit = FCString::Atoi(*TimeLimitBox->GetText().ToString());
+	const int32 Warmup = FCString::Atoi(*WarmupBox->GetText().ToString());
+
+	const FString Options = FString::Printf(TEXT("listen?game=%s?%s=%d?timelimit=%d?warmup=%d?bots=%s?botskill=%s"),
+		*Mode,
+		Mode == TEXT("ctf") ? TEXT("capturelimit") : TEXT("fraglimit"), ScoreLimit,
+		TimeLimit, Warmup,
+		*BotsCombo->GetSelectedOption(), *SkillCombo->GetSelectedOption());
+
+	UGameplayStatics::OpenLevel(this, FName(*Map), true, Options);
+}
 
 void UArenaMainMenuWidget::OnJoin()
 {
@@ -112,9 +171,4 @@ void UArenaMainMenuWidget::OnJoin()
 	{
 		PC->ClientTravel(Ip, ETravelType::TRAVEL_Absolute);
 	}
-}
-
-void UArenaMainMenuWidget::OnQuit()
-{
-	UKismetSystemLibrary::QuitGame(this, GetOwningPlayer(), EQuitPreference::Quit, false);
 }

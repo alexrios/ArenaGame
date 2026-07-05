@@ -48,13 +48,20 @@ void UArenaBotSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 		return;
 	}
 
-	const int32 AutoFill = GetDefault<UArenaDeveloperSettings>()->BotCount;
+	// Travel URL can override the project defaults (?bots=N?botskill=1..5) -
+	// this is how the create-game screen passes its choices along.
+	const UArenaDeveloperSettings* Settings = GetDefault<UArenaDeveloperSettings>();
+	const TCHAR* BotsOption = InWorld.URL.GetOption(TEXT("bots="), nullptr);
+	const TCHAR* SkillOption = InWorld.URL.GetOption(TEXT("botskill="), nullptr);
+	const int32 AutoFill = BotsOption ? FCString::Atoi(BotsOption) : Settings->BotCount;
+	const int32 Skill = SkillOption ? FCString::Atoi(SkillOption) : Settings->BotSkill;
+
 	if (AutoFill > 0)
 	{
 		InWorld.GetTimerManager().SetTimer(AutoFillTimerHandle,
-			FTimerDelegate::CreateWeakLambda(this, [this, AutoFill]()
+			FTimerDelegate::CreateWeakLambda(this, [this, AutoFill, Skill]()
 			{
-				SpawnBots(AutoFill, GetDefault<UArenaDeveloperSettings>()->BotSkill);
+				SpawnBots(AutoFill, Skill);
 			}),
 			2.0f, false);
 	}

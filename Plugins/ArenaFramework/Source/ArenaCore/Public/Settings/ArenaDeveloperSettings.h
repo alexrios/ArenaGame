@@ -5,6 +5,7 @@
 #include "Engine/DeveloperSettings.h"
 #include "ArenaDeveloperSettings.generated.h"
 
+class AHUD;
 class APawn;
 
 /**
@@ -62,4 +63,9 @@ public:
 	// the framework never references game content directly).
 	UPROPERTY(Config, EditAnywhere, Category = "Pawn")
 	TSoftClassPtr<APawn> DefaultPawnClassOverride;
+
+	// Match HUD class - lets ArenaUI (which depends on ArenaGameplay) supply the
+	// widget-capable HUD without a circular module reference. Unset = debug HUD.
+	UPROPERTY(Config, EditAnywhere, Category = "UI")
+	TSoftClassPtr<AHUD> MatchHUDClassOverride;
 };

@@ -282,9 +282,15 @@ void AArenaDebugHUD::DrawResults()
 		return;
 	}
 
-	DrawTextLine(FString::Printf(TEXT("%s WINS"), *GS->WinnerName.ToUpper()),
-		Canvas->SizeX * 0.5f, Canvas->SizeY * 0.16f, FLinearColor::Yellow, true, true);
+	if (bUseCanvasResults)
+	{
+		DrawTextLine(FString::Printf(TEXT("%s WINS"), *GS->WinnerName.ToUpper()),
+			Canvas->SizeX * 0.5f, Canvas->SizeY * 0.16f, FLinearColor::Yellow, true, true);
+	}
 	DrawScoreboard();
-	DrawTextLine(TEXT("restarting..."), Canvas->SizeX * 0.5f, Canvas->SizeY * 0.8f,
-		FLinearColor::Gray, false, true);
+	if (bUseCanvasResults)
+	{
+		DrawTextLine(TEXT("restarting..."), Canvas->SizeX * 0.5f, Canvas->SizeY * 0.8f,
+			FLinearColor::Gray, false, true);
+	}
 }

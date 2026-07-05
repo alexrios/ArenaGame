@@ -30,6 +30,9 @@ public:
 	 */
 	virtual void PlayerKilled(AController* VictimController, AActor* Killer, const FGameplayTagContainer& ModTags);
 
+	// End-game screen "Rematch": skip the rest of the intermission.
+	void RequestImmediateRestart();
+
 	// Pawn class comes from UArenaDeveloperSettings (project content override).
 	virtual UClass* GetDefaultPawnClassForController_Implementation(AController* InController) override;
 

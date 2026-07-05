@@ -26,10 +26,10 @@ AArenaFlag::AArenaFlag()
 	FlagMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	FlagMesh->SetRelativeScale3D(FVector(0.4f, 0.4f, 1.6f));
 
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> ConeMesh(TEXT("/Engine/BasicShapes/Cone.Cone"));
-	if (ConeMesh.Succeeded())
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> ConeMeshFinder(TEXT("/Engine/BasicShapes/Cone.Cone"));
+	if (ConeMeshFinder.Succeeded())
 	{
-		FlagMesh->SetStaticMesh(ConeMesh.Object);
+		FlagMesh->SetStaticMesh(ConeMeshFinder.Object);
 	}
 }
 
