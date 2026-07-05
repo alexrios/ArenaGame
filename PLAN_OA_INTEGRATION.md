@@ -1,0 +1,166 @@
+# OpenArena Asset Integration — Characters, Maps, Weapons, Worldmesh → Playable Game
+
+## Context
+
+ArenaGame is a UE 5.8 Quake III-style arena FPS (plugin `ArenaFramework`, Q3 gameplay values, 1 qu = 3.125 uu). A previous pass already ported OpenArena 0.8.8 **pickup/weapon/projectile/flag** assets via a reproducible two-stage pipeline: dependency-free system Python (`Tools/md3_to_obj.py` + `Tools/stage_oa_assets.py`) → headless in-editor import (`Tools/ImportOAAssets.py` → `/Game/Arena/OA`), consumed from C++ CDOs by soft path (`OAAsset()` helper). `Content/` and `Saved/` are git-ignored (GPLv2 assets stay out of the repo); only scripts are tracked, so **everything must remain regenerable from scripts**.
+
+Goal now: a **playable game built from OA assets** — animated OA player characters replacing the UE Manny, real OA maps (Q3 BSP worldmesh + entities) replacing greybox cube levels, proper first-person weapon presentation, and HUD/audio/bot glue.
+
+Raw material (verified): OA 0.8.8 at `Saved/OpenArena/assets` (~398 MB; original pk3s in `Saved/OpenArena/zip/openarena-0.8.8/baseoa/` — extraction is PARTIAL: only 4 of 13 player models complete on disk, `env/` skyboxes and `pak1-maps.pk3` classics never extracted; re-extraction via stdlib `zipfile` with pak precedence pak0 < pak2-players < pak6-patch085 < pak6-patch088). 45 `.bsp` maps extracted + 50 more in pak1. 11 weapons with `_flash.md3`/`_barrel.md3` parts (verified: `_hand.md3` files contain **0 surfaces** — pure tag rigs, so no new FP geometry is needed). Q3 3-part MD3 characters: lower/upper/head with per-frame vertex animation + per-frame `tag_torso`/`tag_head`/`tag_weapon` transforms, `.skin` variants, `animation.cfg` frame tables.
+
+**Keep the in-flight uncommitted diff** (1P/3P weapon static-mesh components on `ArenaCharacter` driven by new `UArenaWeaponComponent::OnCurrentWeaponChanged`); commit it as the first change, then build on it.
+
+## User-confirmed decisions
+
+- **Scope: everything available** — all 13 characters (re-extract incomplete ones from pk3s), all maps (45 extracted + re-extract pak1 classics); pipeline validated on a small wave first, then batch-run the rest.
+- **Death**: Q3 death animations (BOTH_DEATH1-3 + DEAD hold, ~10s corpse) replace ragdoll for MD3 pawns; gib overkill hides the body until gib meshes land (P2). Ragdoll path stays for skeletal pawns.
+- **Music**: strictly dependency-free — test native `.ogg` import in S0; if unsupported, skip music entirely (music subsystem is skip-safe). No ffmpeg.
+- **Bots**: OA cast names (Sarge, Angelyss, Major, Gargoyle, Grism, Kyonshi, Liz, Neko, Beret, Assassin, Smarine, Sorceress, Hunter), round-robin model assignment.
+
+  **Correction (pk3 audit, S0):** only **11 names map to distinct playable bodies** —
+  sarge, angelyss, major, gargoyle, kyonshi, liz, neko, beret, assassin, smarine,
+  sorceress. "Grism" is a **skin** of sarge (`scripts/bots.txt`: `model sarge/classic`),
+  not its own body. "Hunter"/`models/players/hnt/` has **zero `.md3` files in any pak**
+  (verified: pak0, pak1-maps, pak2-players, pak2-players-mature, pak6-patch085,
+  pak6-patch088, pak5-TA, pak6-misc all searched) — `hnt/` is angelyss's **shared
+  texture library** (its `.skin` files' `l_body`/`h_face`/etc. lines point at
+  `models/players/hnt/*.tga`); angelyss is the only model with an external texture
+  dependency (all others self-contained, verified). `bots.txt` (pak6-patch088, the
+  authoritative final list) has no "Hunter" entry at all. Round-robin bot-name
+  assignment (P1) cycles all 13 display names across the **11 real bodies**
+  (Grism -> sarge body, ideally with its "classic" skin variant; Hunter -> reuse
+  another body, e.g. angelyss's default skin) — exactly how stock OA already
+  double-books bodies (Grunt/S_Marine both = smarine, just different skins).
+  angelyss needs `pak2-players-mature.pk3` (the only source for its `upper.md3`/
+  `head.md3` and all of `hnt/`'s textures) — added to the extraction precedence
+  chain between `pak2-players` and `pak6-patch085`; nothing else needed from that
+  pak. Game-mode map membership (workstream B) comes from `maps_ctf.cfg.org`,
+  `maps_dm.cfg.org`, `maps_tdm.cfg.org`, etc. in `pak6-patch088.pk3` root (not
+  `.arena` files — only 2 exist total, not a full per-map set).
+
+## Architecture decisions (firm)
+
+1. **Characters = glTF morph targets + C++ sequencer.** Python bakes each MD3 part (lower/upper) to a skeletal-mesh glTF: base = frame 0, one morph target per frame (POSITION+NORMAL deltas), trivial 1-joint skin. GPU morph blend `(1-f)*A + f*B` is mathematically exact Q3 vertex lerp. A new `UArenaMD3BodyComponent` runs the Q3 sequencer in C++ (legs/torso independent frame pairs, 2 morph weights per part per tick, lerped tag transforms for part/weapon attachment from a baked tag table). No AnimBP/AnimSequences — tags force C++ to own frame timing anyway. Head (1 frame) stays on the existing OBJ static path. **Fallback** if UE 5.8 Interchange mishandles skinned-glTF morphs (gated by probe M0): custom CPU-lerp component — everything except the glTF writer survives.
+2. **Maps = GLB worldmesh + authentic Q3 lightmaps + entity → kit-actor build.** New dependency-free `Tools/q3bsp.py` (IBSP v46) + `Tools/stage_oa_maps.py` emit per map: `World.glb` (UV0 diffuse, UV1 lightmap-atlas, COLOR_0 vertex light, one material slot per shader bucket), `Collision.glb` (triangulated **brush windings** — exact Q3 collision surfaces incl. clip ramps, critical for strafe-jump feel), `Sky.glb`, `Lightmap.tga` (atlas, 2px gutters + 4×4 white block), and a resolved-entities manifest. Headless `Tools/ImportOAMaps.py` imports (Interchange, vertex colors REPLACE, `generate_lightmap_u_vs` off), builds **Unlit** masters (`Emissive = Diffuse × LMAtlas(UV1) × VertexColor × Overbright(2.0)`), spawns kit actors, SkyLight (movable, real-time capture) + optional `q3map_sun` DirectionalLight, NavMeshBoundsVolume. GLB chosen because OBJ can't carry UV1/vertex colors; format gated by its own probe. One `SM_World` per map (maps are 3k–52k verts — no chunking).
+3. **Content layout**: maps under `/Game/Arena/OAMaps/Shared/` + `/Game/Arena/OAMaps/<Map>/`, levels `/Game/Arena/Maps/OA/<name>`; **never** under `/Game/Arena/OA` (ImportOAAssets deletes that root wholesale). Separate `manifest_maps.json`. Characters under `/Game/Arena/OA/Players/<model>/` (part of ImportOAAssets' rebuild).
+4. **FP weapons stay static meshes + sockets + procedural motion** (Q3's own approach): MD3 tags → UE static-mesh sockets at import; muzzle flash/barrel spin components; ~200-line cosmetic `UArenaViewModelComponent` for bob/sway/kick/raise-drop.
+5. **HUD stays on canvas** (`ArenaDebugHUD`) this phase — icons/crosshairs/portraits are Canvas texture draws; UMG rewrite deferred.
+
+---
+
+## Workstream S0 — Shared extraction & staging (do first; unblocks everything)
+
+**New `Tools/extract_oa_pk3.py`** (stdlib zipfile, idempotent, pak-precedence overrides): re-extract into `Saved/OpenArena/assets`: `env/**` (skyboxes — only in pak4-textures.pk3), `models/players/**` (completes all 13 incl. `major`), `sound/player/<model>/**` (voices), `maps/**` from pak1-maps.pk3 (classic oa_dm1-7 etc.). README documents the pk3 zips as the single manual prerequisite.
+
+**`Tools/md3_to_obj.py` → refactor into `Tools/md3_lib.py`** (md3_to_obj imports it, stays working): full MD3 parse — all frames (verts int16/64.0 + decoded lat/lng normals), per-frame tags (orthonormalize axis → quat, origin ×3.125), `animation.cfg` parser with the **Q3 legs frame-offset quirk** (subtract `LEGS_WALKCR.first − TORSO_GESTURE.first` from all LEGS rows; sarge verified: skip=63), `.skin` parser (surface→texture per variant).
+
+**`Tools/stage_oa_assets.py` additions**: 8 flash meshes `SM_X_<W>Flash`, `SM_W_MachinegunBarrel`, `SM_W_GauntletBarrel`, 9 gibs `SM_Gib_*`; manifest mesh entries gain `sockets` (from tags: tag_flash/tag_barrel on weapon meshes); TEXTURES2D category (no materials): weapon icons `f_<w>` → `T_Icon_W_*`, item icons → `T_Icon_I_*`, crosshairs a–j → `T_Crosshair_*`, `select.tga`, portraits `icon_default|red|blue` → `T_Portrait_<model>[_Red|_Blue]`, levelshots → `T_Levelshot_<bsp>`; SOUNDS: announcer/feedback VO (~20), teamplay flag VO (16), footsteps (7 sets ×4 + land + gib), per-model voices; MUSIC: attempt-stage 7 OGGs.
+
+**`Tools/ImportOAAssets.py` additions**: create `UStaticMeshSocket`s from manifest sockets (socket name = tag name); additive/unlit materials for flash/flare textures (manifest `additive` flag); plain-texture import for TEXTURES2D → `/Game/Arena/OA/UI/...`; **OGG import test** — native or skip with warning.
+
+Verify: stage+import headless, grep log for FAILED; existing headless FFA+CTF matches still pass.
+
+## Workstream A — Characters (MD3 → animated pawns)
+
+**Python**: new `Tools/md3_to_gltf.py` — dependency-free glTF 2.0 writer (JSON + .bin): one glTF per part, one primitive per MD3 surface (primitive material name = surface name → UE slot matching), morph target per frame with `targetNames` extras (C++ falls back to index order), 1-joint skin, basis constants **determined empirically by probe M0** (glTF is RH Y-up; UV V unflipped unlike OBJ). Extend `stage_oa_assets.py`: PLAYER_MODELS = all 13; validation gate skips models still missing parts after extraction (warn); stage per model lower/upper glTF + head OBJ + skin-variant textures (default/red/blue) + icon; manifest `players` array: parts, corrected 25-row anim table, tag tracks (per-frame `[px,py,pz,qx,qy,qz,qw]` in final UE space), skins, footstep class, sex.
+
+**New C++ data** — `ArenaCore/Public/Data/ArenaPlayerModelData.h/.cpp`: `EArenaMD3Anim` (25 ids), `FArenaMD3AnimDef{First,Num,Looping,Fps}`, `FArenaMD3TagTrack{TArray<FTransform>}`, `FArenaMD3SkinVariant{Variant, per-part material arrays}`, `UArenaPlayerModelData : UPrimaryDataAsset` (type "ArenaPlayerModel"): Lower/UpperMesh (skeletal), HeadMesh (static), Anims, TagTorso/TagHead/TagWeapon, Skins, FootstepClass, Icon.
+
+**Import** (`ImportOAAssets.py`): glTF via Interchange override (`import_morph_targets=True`, materials off) → `SK_<model>_Lower/_Upper`; head OBJ → `SM_<model>_Head`; per-variant `T_*`/`M_*`; create `PMD_<model>` data assets via `DataAssetFactory` + reflection fill; in-script asserts (morph count == frames−1, slot coverage, non-empty fields).
+
+**New runtime** — `ArenaGameplay/.../Player/ArenaMD3BodyComponent.h/.cpp` (`USceneComponent`, cosmetic, early-out on dedicated server): spawns Lower (skeletal, no anim instance) ← Upper (skeletal) ← Head (static) child components; two `FMD3Sequencer` structs (legs/torso) with Q3 semantics (fps advance, loop `LoopingFrames`, hold when 0); per tick: derive legs state from CMC (idle/walk/run/back/crouch/jump/land per Q3 cg_players mapping), set 2 morph weights per part, lerp tag transforms (`UpperComp` from TagTorso at legs frames, Head from TagHead, weapon-attach scene component from TagWeapon); footsteps at half-cycle boundaries of WALK/RUN/BACK; `SetSkinVariant` (TeamId 0→red, 1→blue, else default); `SetFirstPersonHidden` (OwnerNoSee all parts; death flips it off); API: `SetModel/NotifyAttack/NotifyDeath(Variant,bGibbed)/GetWeaponAttach()`.
+
+**Modified**: `ArenaCharacter.h/.cpp` — body component default subobject (inert without model data); re-attach `ThirdPersonWeaponMesh` to `GetWeaponAttach()` zero-relative when body loads; `PlayFireEffects`/`MulticastFireFX` → `NotifyAttack()`; new `Replicated uint8 DeathVariant` (rand 0-2, set before bDead); `PlayDeathEffects` → MD3 path plays death anim (no ragdoll), Manny/skeletal path unchanged. `ArenaPlayerState` — `ReplicatedUsing OnRep FName CharacterModel`, TeamId gains same OnRep, `OnCharacterInfoChanged` delegate (handles late join/team change). `ArenaPlayerController` — `ServerSetCharacterModel(Settings->PlayerModel)` on possess. `ArenaGameUserSettings` — `Config FString PlayerModel = "sarge"`. `ArenaBotSubsystem` — round-robin models + **OA cast names**. `Source/ArenaGame/ArenaGameCharacter.cpp` — strip Manny dressing (class stays as pawn override target).
+
+Networking: zero new per-tick replication (anim derived from replicated movement + existing fire multicast + weapon delegate, exactly Q3's cgame model). Memory (all 13 loaded ≈ 150–250 MB morph deltas): load-on-demand per match; optional every-2nd-frame bake flag if needed.
+
+## Workstream B — Maps (BSP → playable levels)
+
+**New `Tools/q3bsp.py`**: IBSP v46 lumps (entities text, textures/surfflags, planes, models, brushes/brushsides, vertexes, meshverts, faces, lightmaps 128×128 RGB) + `--dump` CLI (lump stats, entity histogram).
+
+**New `Tools/q3shader.py`**: extended shader parser (blendfunc/alphaFunc/surfaceparm/skyparms/`q3map_sun`, animmap→frame 0); classification: opaque / masked / translucent / additive / liquid (LAVA/SLIME/WATER contents) / sky / excluded (nodraw, hint, skip, caulk).
+
+**New `Tools/stage_oa_maps.py`** (`python Tools/stage_oa_maps.py <map>...`): faces type 1/3 via meshverts, type 2 bezier patches tessellated at level 4 (3×3 sub-patches, biquadratic Bernstein; feeds render + collision), type 4 skipped; buckets by (resolved texture, kind) → GLB primitives; lightmap atlas TGA (gutters, white block; `lm_index<0` faces → white block + COLOR_0); collision from brush windings (`contents & (SOLID|PLAYERCLIP)`, not TRIGGER; plane-chop winding builder, fan-triangulate) + solid patch tris; skybox box GLB (6 slots from `env/<base>_rt/lf/...`); entities resolved to UE space at staging (yaw_ue = −yaw_q3, verified by probe).
+
+**Entity → kit actor mapping** (spawned by import script; helpers lifted from `CreateCTFArena.py`):
+`info_player_deathmatch/start` → PlayerStart (+50uu Z); `team_CTF_red/bluespawn|player` → PlayerStart + tag `Team0/Team1`; `team_CTF_red/blueflag` → `ArenaFlag(team_id)`; `item_armor_*`/`item_health*`/`ammo_*`/`weapon_*`/`item_quad|haste|regen` → `ArenaPickupSpawner(item_definition=UArenaID_*)` (+30uu Z) — **new ~15-line `UArenaID_Health5`** CDO for `item_health_small`; `trigger_push`+target → `ArenaJumpPad(apex_target)`; `trigger_teleport`+dest → `ArenaTeleporter`/`ArenaTeleportDestination`; `trigger_hurt` → `ArenaHurtVolume` (dmg≥1000 → instant kill); lava/slime brushes → per-brush HurtVolume (30/s, 10/s); `func_plat` → `ArenaMoverPlatform` (submodel as own SM); `func_door/train/rotating/button` → merged static at rest, logged deferral; `worldspawn message/music` → manifest for UI/music; unsupported (`weapon_bfg`, holdables, invis/flight, target_*, TA entities) → skip + log.
+
+**New `Tools/ImportOAMaps.py`** (headless, per-map idempotent — deletes only `/Game/Arena/OAMaps/<Map>` + its level): shared masters `M_OAW_Opaque/Masked/Translucent/Additive/Sky` (Unlit emissive formula) built once; import lightmap (sRGB, **NoMipmaps**), GLBs (Interchange override + `vertex_color_import_option=REPLACE`, then disable `generate_lightmap_u_vs` via `set_lod_build_settings`); per-map MaterialInstanceConstants assigned by `imported_material_slot_name`; `SM_Collision` → `CTF_USE_COMPLEX_AS_SIMPLE`, hidden, BlockAll; world NoCollision; spawn entities + SkyLight (real-time capture) + sun + NavMeshBoundsVolume (bounds-scaled); world settings game mode (CTF maps → `ArenaCTFGameMode`, from `maps_*.cfg.org` membership); `save_dirty_packages`; log spawned-vs-manifest actor counts.
+
+Waves: **wave 1** (pipeline bring-up): aggressor, blitzkrieg3, czest1dm + oa_bases3, oa_ctf4ish. **Wave 2** (batch): all remaining extracted + re-extracted pak1 classics; per-map failures logged, never block the batch.
+
+## Workstream C — Integration & playability
+
+1. **FP presentation** (`ArenaWeaponDefinition` + `ArenaWeaponDefaults.cpp`): add `ViewMesh` (null→WorldMesh), `MuzzleFlashMesh`, `BarrelMesh`, `ViewModelOffsetAdjust`; FP/TP flash+barrel static-mesh components attached at sockets `tag_flash`/`tag_barrel`; new cosmetic `Weapons/ArenaViewModelComponent.h/.cpp`: Q3 bob (speed-driven sin cycle), sway (rotation lag, ±3°), fire kick (exp decay), raise/drop over `PutDownTime`/`RaiseTime`, flash unhide ~0.055s with random roll, machinegun/gauntlet barrel spin (spin-up, 1s coast). **Real switch lockout** in `UArenaWeaponComponent` (`FireLockedUntil = PutDownTime + RaiseTime`) — small gameplay change, Q3-accurate.
+2. **HUD** (`ArenaDebugHUD`, canvas): lazy texture cache; crosshair setting (`CrosshairIndex` in user settings + settings combo); weapon bar (owned weapons' icons + ammo, `select.tga` highlight); HP/AP icons; scoreboard portraits (24px, keyed by CharacterModel). Wire `UArenaItemDefinition::Icon` in `ArenaItemDefaults.cpp`. **Menu** (`ArenaMainMenuWidget`): replace hardcoded map combo with AssetRegistry scan of `/Game/Arena/Maps` (+ `/Game/Arena/Maps/OA`), CTF filter by name convention, levelshot preview image.
+3. **Audio**: announcer — `Announce_*` gameplay tags, `AArenaGameState::MulticastAnnounce(tag)` + `AArenaPlayerController::ClientAnnounce(tag)`, per-client queue (one VO at a time, 0.8s gap, dedupe), new `Player/ArenaAnnouncer.h/.cpp` tag→soft-path table; client-local 3-2-1-fight/1-minute from replicated `WarmupEndServerTime`/match clock (zero RPC); lead-change detection in `ScoreKill`; flag VO via `NotifyFlagEvent` + team param; **hit sound** in `ClientHitConfirm` (single classic hit.wav). Footsteps: movement-driven (Q3 pmove-style; MD3 body component owns cadence when active). Music: `UArenaMusicSubsystem : UWorldSubsystem`, worldspawn `music` key via map manifest (fallback: map-name-hash pick), `MusicVolume` setting — **entirely skip-safe if OGG import fails (no ffmpeg)**. Pain/death voices: per-model, from `PlayDeathEffects` + rate-limited pain multicast bucketed by health.
+4. **Bots**: `ArenaBotController` — wander to random reachable point when `PickGoal()` null (verified: bots need only spawners/flags + navmesh, no TargetPoints). OA cast names + model round-robin in `ArenaBotSubsystem`.
+5. **Gibs** (P2): on `bGibbed`, hide body, spawn ~8 physics `SM_Gib_*` actors (800–1400 uu/s, LifeSpan 8s) + gibsplt sound. Blood sprites/decals/Niagara: **deferred** (needs impact-location multicast; breaks assets-as-code regime).
+
+---
+
+## Milestone sequence (always-playable increments; risky spikes first)
+
+| # | Milestone | Verification |
+|---|-----------|--------------|
+| 0 | Commit in-flight view-model diff | build passes; headless FFA match green |
+| S0 | pk3 re-extraction + staging additions + sockets + icons/VO/gibs/flash import + **OGG test** | import log clean; existing headless FFA+CTF still green |
+| M0 | **SPIKE: glTF probes** (character morph/skin probe + map GLB UV1/COLOR_0/axis probe) — GO/NO-GO gates for both pipelines | scripted asserts on imported geometry |
+| B1 | **SPIKE: aggressor worldmesh + collision in PIE** | PIE walkthrough + screenshot |
+| C1 | **SPIKE: sarge 3-part animated in viewer map** | PIE screenshot; morph slider eyeball |
+| V1 | FP presentation (flash, barrel spin, bob/sway, raise/drop, switch lockout) | PIE listen+3 clients feel pass; headless regression |
+| H1 | HUD icons, weapon bar, crosshair setting, hit sound | screenshots; headless regression |
+| B2 | Wave-1 maps with entities + navmesh + menu map enumeration + levelshots | **headless bot match on imported OA map**: `aggressor?game=ffa?fraglimit=5?warmup=0?bots=3 -nullrhi -nosound -unattended` → grep `MATCH OVER`; `oa_bases3?game=ctf?capturelimit=1?bots=4` → grep CTF capture |
+| C2 | Characters in-game: replace Manny, tag_weapon carries TP weapon, red/blue skins, death anims | PIE 4-player; headless regression; `stat unit` with 8 bots |
+| A1 | Announcer + footsteps + music(-if-importable) + pain/death voices | headless log markers; PIE audio pass |
+| P1 | Model selection UI + replicated CharacterModel + OA bot roster + portraits | PIE settings round-trip; varied bots |
+| B3/C3 | **Batch everything**: all 13 models, all extracted + pak1 maps; failures logged not blocking | batch import log review; spot PIE checks |
+| P2 | Gibs + polish (Overbright/sky/Z-lift tuning) | PIE rocket-gib check |
+| R | **Regen from clean checkout**: wipe Content/+staging → extract → stage → ImportOAAssets → ImportOAMaps → Create*.py → headless ffa/tdm/duel/ctf matrix | scripted, log-grepped; human playtest checklist; README regen recipe updated |
+
+## Files
+
+**New**: `Tools/extract_oa_pk3.py`, `Tools/md3_lib.py`, `Tools/md3_to_gltf.py`, `Tools/q3bsp.py`, `Tools/q3shader.py`, `Tools/stage_oa_maps.py`, `Tools/ImportOAMaps.py`; `ArenaCore/Public|Private/Data/ArenaPlayerModelData.*`; `ArenaGameplay/Public|Private/Player/ArenaMD3BodyComponent.*`, `Player/ArenaAnnouncer.*`, `Weapons/ArenaViewModelComponent.*`, `System/ArenaMusicSubsystem.*`.
+**Modified**: `Tools/md3_to_obj.py`, `Tools/stage_oa_assets.py`, `Tools/ImportOAAssets.py`; `ArenaWeaponDefinition.h`, `ArenaWeaponDefaults.cpp`, `ArenaItemDefaults.h/.cpp` (+`UArenaID_Health5`), `ArenaCharacter.h/.cpp`, `ArenaWeaponComponent.h/.cpp`, `ArenaPlayerController.*`, `ArenaPlayerState.*`, `ArenaGameMode.cpp`, `ArenaTeamGameMode.cpp`, `ArenaCTFGameMode.*`, `ArenaGameState.*`, `ArenaGameplayTags.*`, `ArenaGameUserSettings.h`, `ArenaDebugHUD.*`, `ArenaMainMenuWidget.*`, `ArenaSettingsWidget.cpp`, `ArenaBotSubsystem.cpp`, `ArenaBotController.cpp`, `Source/ArenaGame/ArenaGameCharacter.cpp`, `README.md`.
+
+## Progress log
+
+- **M0 done**: in-flight weapon-mesh diff committed (`d936072`), headless FFA verified green.
+  Discovered `DM_Crossfire`/`CTF_Face` levels don't exist on a fresh `Content/` checkout (gitignored) -
+  `Tools/CreateCrossfire.py`/`CreateCTFArena.py` must be run once before any headless match test.
+- **S0 extraction done**: `Tools/extract_oa_pk3.py` written+tested - all 11 real bodies complete,
+  env/ skyboxes, voices, pak1 maps (72 total .bsp now on disk), gametype membership cfgs extracted.
+- **`Tools/md3_lib.py` done+tested**: full multi-frame/tag/animation.cfg/.skin parser.
+  `md3_to_obj.py` refactored to import it (verified backward-compatible with `stage_oa_assets.py`).
+  Two real bugs caught by testing against sarge before they reached the rest of the pipeline:
+  (1) legs frame-offset quirk verified numerically (skip=63, LEGS_* ranges land exactly inside
+  lower.md3's frame count); (2) **tag scale must be preserved** - `tag_weapon` (and, for
+  neko/sorceress, `tag_head` too) carries a genuine constant uniform scale baked into the MD3 axis
+  matrix (sarge 1.41x, neko/sorceress 4.6x, beret 1.3x, major/gargoyle 1.0x - verified constant
+  across all frames, not float drift) that naive orthonormalization would silently discard,
+  rendering attached weapons/heads at the wrong size. `tag_to_ue()` now returns `(origin, quat,
+  scale)`; `FArenaMD3TagTrack`'s `FTransform` (workstream A) must set `Scale3D` from it, not just
+  Location+Rotation.
+- **`Tools/md3_to_gltf.py` done+tested. M0 character-probe: GO.** Imported sarge lower.md3 (213
+  frames) and upper.md3 (155 frames) via Interchange (`mesh_pipeline.import_morph_targets = True`,
+  materials off) - both produced real `SkeletalMesh` assets (the 1-joint-skin trick works), morph
+  target counts matched exactly (212/154 = frames-1), base mesh bounds sane (~100x76x124 uu for
+  the lower body, matches a Q3 player's leg proportions). Only warning was the expected
+  "no materials assigned" (intentional). **Character half of the M0 architecture is validated -
+  no CPU-lerp fallback needed.** Map-half of M0 (GLB UV1/COLOR_0/axis probe) deferred to
+  immediately before B1 (map spike) rather than blocking workstream A, since it's independent.
+
+## Key risks & fallbacks
+
+- **Interchange glTF behavior in 5.8** (morphs on skinned glTF; UV1/COLOR_0 on GLB) — both probes run before any volume work; character fallback = CPU-lerp component (only the glTF writer is discarded); map fallback = in-editor `StaticMeshDescription` mesh building.
+- **animation.cfg legs offset quirk** — bake-time assert per model (adjusted LEGS ranges within lower.md3 frame count).
+- **Collision feel** (complex-as-simple on brush windings vs strafe-jumping) — exact convex windings keep coplanar internal edges; dedicated movement PIE pass; UCX convex import as refinement.
+- **Lightmap seams** — gutters + NoMipmaps; Overbright PIE-tuned.
+- **Morph memory at full roster** — on-demand loading; every-2nd-frame bake flag if needed.
+- **Switch lockout is a real gameplay change** — headless bot-match regression before/after.
+- **playerclip blocks projectiles** (Q3 blocks only players) — accepted v1 divergence.
+- Coordination points: TP weapon re-attach hand_r → tag_weapon at C2; map naming convention ↔ menu enumeration ↔ levelshot lookup; `AArenaMapInfo`-style worldspawn keys ↔ music subsystem.
+
+## Verification (overall)
+
+Every milestone ends with the project's existing smoke tools: headless bot-match URL (grep `MATCH OVER` / CTF capture markers), PIE multi-client passes for feel/visuals, `stat unit` perf checks with 8 bots, and screenshots. Final gate R proves the whole game regenerates from a clean checkout with only the pk3 zips + scripts, and the README regen recipe is updated to match.

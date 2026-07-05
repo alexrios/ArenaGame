@@ -7,49 +7,20 @@ Scale: 1 qu = 3.125 uu is baked into the OBJ (ArenaGame convention).
 Axes: raw Quake coords; UE's OBJ Interchange import maps (x,y,z) ->
 (x,-y,z) which is exactly the Quake->UE handedness mirror (verified
 empirically with an axis probe on UE 5.8).
+
+Parsing lives in md3_lib.py (full multi-frame/tag/animation.cfg/.skin
+parser, shared with the character and map staging scripts); this module
+keeps its original frame-0-only OBJ writer interface.
 """
-import struct, sys, math
+import os
+import sys
 
-QU_TO_UU = 3.125
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+from md3_lib import QU_TO_UU, read_md3_frame0 as read_md3
 
-def read_md3(path):
-    d = open(path, 'rb').read()
-    ident, version = struct.unpack_from('<4si', d, 0)
-    assert ident == b'IDP3', f'not an MD3: {path}'
-    (name,) = struct.unpack_from('<64s', d, 8)
-    flags, num_frames, num_tags, num_surfaces = struct.unpack_from('<4i', d, 72)
-    ofs_frames, ofs_tags, ofs_surfaces, ofs_eof = struct.unpack_from('<4i', d, 92)
-    surfaces = []
-    off = ofs_surfaces
-    for _ in range(num_surfaces):
-        s_ident, s_name = struct.unpack_from('<4s64s', d, off)
-        (s_flags, s_frames, s_shaders, s_verts, s_tris,
-         o_tris, o_shaders, o_st, o_xyz, o_end) = struct.unpack_from('<10i', d, off + 68)
-        shaders = []
-        for i in range(s_shaders):
-            (sh_name, sh_idx) = struct.unpack_from('<64si', d, off + o_shaders + i * 68)
-            shaders.append(sh_name.split(b'\0')[0].decode('latin1'))
-        tris = [struct.unpack_from('<3i', d, off + o_tris + i * 12) for i in range(s_tris)]
-        st = [struct.unpack_from('<2f', d, off + o_st + i * 8) for i in range(s_verts)]
-        verts, normals = [], []
-        for i in range(s_verts):  # frame 0 only
-            x, y, z, n = struct.unpack_from('<3hH', d, off + o_xyz + i * 8)
-            verts.append((x / 64.0, y / 64.0, z / 64.0))
-            lat = ((n >> 8) & 0xFF) * (2 * math.pi) / 255.0
-            lng = (n & 0xFF) * (2 * math.pi) / 255.0
-            normals.append((math.cos(lat) * math.sin(lng),
-                            math.sin(lat) * math.sin(lng),
-                            math.cos(lng)))
-        surfaces.append({
-            'name': s_name.split(b'\0')[0].decode('latin1'),
-            'shaders': shaders, 'tris': tris, 'st': st,
-            'verts': verts, 'normals': normals,
-        })
-        off += o_end
-    return surfaces
 
 def write_obj(surfaces, out_path):
-    import os
     mtl_path = out_path.rsplit('.', 1)[0] + '.mtl'
     with open(mtl_path, 'w') as f:
         for s in surfaces:
