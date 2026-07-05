@@ -16,6 +16,7 @@ void UArenaPauseMenuWidget::BuildPanel(UVerticalBox* Column)
 {
 	AddTitle(Column, TEXT("MENU"));
 	MakeButton(Column, TEXT("Resume"), GET_FUNCTION_NAME_CHECKED(UArenaPauseMenuWidget, OnResume));
+	MakeButton(Column, TEXT("Settings"), GET_FUNCTION_NAME_CHECKED(UArenaPanelWidget, OpenSettings));
 	MakeButton(Column, TEXT("Main Menu"), GET_FUNCTION_NAME_CHECKED(UArenaPanelWidget, ReturnToMainMenu));
 	MakeButton(Column, TEXT("Quit"), GET_FUNCTION_NAME_CHECKED(UArenaPanelWidget, QuitGame));
 }

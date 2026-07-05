@@ -57,6 +57,7 @@ void UArenaMainMenuWidget::BuildMainPage(UVerticalBox* Page)
 	JoinRowSlot->SetPadding(FMargin(0.0f, 16.0f, 0.0f, 4.0f));
 	JoinRowSlot->SetHorizontalAlignment(HAlign_Fill);
 
+	MakeButton(Page, TEXT("Settings"), GET_FUNCTION_NAME_CHECKED(UArenaPanelWidget, OpenSettings));
 	MakeButton(Page, TEXT("Quit"), GET_FUNCTION_NAME_CHECKED(UArenaPanelWidget, QuitGame));
 }
 

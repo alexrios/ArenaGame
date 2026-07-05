@@ -32,7 +32,9 @@ of the menu flow (create game, Escape menu — use **P** in PIE, rematch button)
     hurt volumes, movers).
   - `ArenaAI` — bot controller (utility FSM: Collect/Engage/Chase, skill 1-5), bot subsystem
     (auto-fill, `Arena.AddBot n skill`).
-  - `ArenaUI` — main menu + create-game screen, pause menu, end-game screen, match HUD
+  - `ArenaUI` — main menu + create-game screen, pause menu, settings screen (key rebinding
+    via EnhancedInputUserSettings, FOV/sensitivity via `UArenaGameUserSettings`), end-game
+    screen, match HUD
     (`AArenaGameHUD`, injected via `ArenaDeveloperSettings::MatchHUDClassOverride`).
 - `Source/ArenaGame/` — thin project shell (mannequin-dressed character).
 - `Content/Arena/Maps/` — `L_MainMenu` (default scene), `L_MovementGym` (regression fixture),
@@ -82,7 +84,7 @@ Bot diagnostics are `Verbose` — enable with `-LogCmds="LogTemp Verbose"`.
 
 ## Known deferred work
 
-Settings screen (rebinding via EnhancedInputUserSettings, FOV/sensitivity), announcer + medal
+Announcer + medal
 audio (Excellent/Humiliation currently kill-feed text), proper gib cue (currently ragdoll
 burst), lag-compensated hitscan rewind, spectator camera for the duel queue, weapon drop on
 death. OpenArena asset pass leftovers: attach `WorldMesh` to the character (weapons are

@@ -50,6 +50,10 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Arena|Character")
 	UArenaWeaponComponent* GetWeaponComponent() const { return WeaponComponent; }
 
+	// Re-reads UArenaGameUserSettings (FOV) - called on spawn and live by the
+	// settings screen.
+	void ApplyUserSettings();
+
 	// Fire feedback: owner plays immediately (predicted); server multicasts to remotes.
 	void PlayFireEffects();
 
