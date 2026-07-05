@@ -29,6 +29,8 @@ UArenaWD_Machinegun::UArenaWD_Machinegun()
 	ModTag = ArenaGameplayTags::Mod_Machinegun;
 	FireSound = OAAsset(TEXT("Sounds/Weapons"), TEXT("S_Fire_Machinegun"));
 	WorldMesh = OAAsset(TEXT("Weapons"), TEXT("SM_W_Machinegun"));
+	MuzzleFlashMesh = OAAsset(TEXT("Weapons/Flash"), TEXT("SM_X_MachinegunFlash"));
+	BarrelMesh = OAAsset(TEXT("Weapons/Barrel"), TEXT("SM_W_MachinegunBarrel"));
 }
 
 UArenaWD_RocketLauncher::UArenaWD_RocketLauncher()
@@ -47,6 +49,7 @@ UArenaWD_RocketLauncher::UArenaWD_RocketLauncher()
 	ModTag = ArenaGameplayTags::Mod_Rocket;
 	FireSound = OAAsset(TEXT("Sounds/Weapons"), TEXT("S_Fire_RocketLauncher"));
 	WorldMesh = OAAsset(TEXT("Weapons"), TEXT("SM_W_RocketLauncher"));
+	MuzzleFlashMesh = OAAsset(TEXT("Weapons/Flash"), TEXT("SM_X_RocketLauncherFlash"));
 	ProjectileMesh = OAAsset(TEXT("Projectiles"), TEXT("SM_P_Rocket"));
 	ExplosionSound = OAAsset(TEXT("Sounds/Weapons"), TEXT("S_Explode_Rocket"));
 }
@@ -65,6 +68,7 @@ UArenaWD_Railgun::UArenaWD_Railgun()
 	ModTag = ArenaGameplayTags::Mod_Railgun;
 	FireSound = OAAsset(TEXT("Sounds/Weapons"), TEXT("S_Fire_Railgun"));
 	WorldMesh = OAAsset(TEXT("Weapons"), TEXT("SM_W_Railgun"));
+	MuzzleFlashMesh = OAAsset(TEXT("Weapons/Flash"), TEXT("SM_X_RailgunFlash"));
 }
 
 UArenaWD_Gauntlet::UArenaWD_Gauntlet()
@@ -79,6 +83,7 @@ UArenaWD_Gauntlet::UArenaWD_Gauntlet()
 	ModTag = ArenaGameplayTags::Mod_Gauntlet;
 	FireSound = OAAsset(TEXT("Sounds/Weapons"), TEXT("S_Fire_Gauntlet"));
 	WorldMesh = OAAsset(TEXT("Weapons"), TEXT("SM_W_Gauntlet"));
+	BarrelMesh = OAAsset(TEXT("Weapons/Barrel"), TEXT("SM_W_GauntletBarrel"));
 }
 
 UArenaWD_Shotgun::UArenaWD_Shotgun()
@@ -95,6 +100,7 @@ UArenaWD_Shotgun::UArenaWD_Shotgun()
 	ModTag = ArenaGameplayTags::Mod_Shotgun;
 	FireSound = OAAsset(TEXT("Sounds/Weapons"), TEXT("S_Fire_Shotgun"));
 	WorldMesh = OAAsset(TEXT("Weapons"), TEXT("SM_W_Shotgun"));
+	MuzzleFlashMesh = OAAsset(TEXT("Weapons/Flash"), TEXT("SM_X_ShotgunFlash"));
 }
 
 UArenaWD_GrenadeLauncher::UArenaWD_GrenadeLauncher()
@@ -116,6 +122,7 @@ UArenaWD_GrenadeLauncher::UArenaWD_GrenadeLauncher()
 	ModTag = ArenaGameplayTags::Mod_Grenade;
 	FireSound = OAAsset(TEXT("Sounds/Weapons"), TEXT("S_Fire_GrenadeLauncher"));
 	WorldMesh = OAAsset(TEXT("Weapons"), TEXT("SM_W_GrenadeLauncher"));
+	MuzzleFlashMesh = OAAsset(TEXT("Weapons/Flash"), TEXT("SM_X_GrenadeLauncherFlash"));
 	ProjectileMesh = OAAsset(TEXT("Projectiles"), TEXT("SM_P_Grenade"));
 	ExplosionSound = OAAsset(TEXT("Sounds/Weapons"), TEXT("S_Explode_Rocket"));
 }
@@ -132,6 +139,7 @@ UArenaWD_LightningGun::UArenaWD_LightningGun()
 	ModTag = ArenaGameplayTags::Mod_Lightning;
 	// No per-pulse sound: 20 Hz spam - the looping beam audio comes with the cue pass.
 	WorldMesh = OAAsset(TEXT("Weapons"), TEXT("SM_W_LightningGun"));
+	MuzzleFlashMesh = OAAsset(TEXT("Weapons/Flash"), TEXT("SM_X_LightningGunFlash"));
 }
 
 UArenaWD_PlasmaGun::UArenaWD_PlasmaGun()
@@ -150,5 +158,6 @@ UArenaWD_PlasmaGun::UArenaWD_PlasmaGun()
 	ModTag = ArenaGameplayTags::Mod_Plasma;
 	FireSound = OAAsset(TEXT("Sounds/Weapons"), TEXT("S_Fire_PlasmaGun"));	// Q3 plays it per shot
 	WorldMesh = OAAsset(TEXT("Weapons"), TEXT("SM_W_PlasmaGun"));
+	MuzzleFlashMesh = OAAsset(TEXT("Weapons/Flash"), TEXT("SM_X_PlasmaGunFlash"));
 	ExplosionSound = OAAsset(TEXT("Sounds/Weapons"), TEXT("S_Explode_Plasma"));
 }

@@ -96,11 +96,12 @@ void UArenaWeaponComponent::SelectPrevWeapon()
 
 void UArenaWeaponComponent::SetWeaponIndex(int32 NewIndex)
 {
-	if (!Weapons.IsValidIndex(NewIndex))
+	if (!Weapons.IsValidIndex(NewIndex) || NewIndex == CurrentWeaponIndex)
 	{
 		return;
 	}
 
+	ApplySwitchLockout(CurrentWeaponIndex, NewIndex);
 	CurrentWeaponIndex = NewIndex; // local echo for responsiveness; server value replicates
 	OnCurrentWeaponChanged.Broadcast();
 	if (GetOwnerRole() != ROLE_Authority)
@@ -111,11 +112,23 @@ void UArenaWeaponComponent::SetWeaponIndex(int32 NewIndex)
 
 void UArenaWeaponComponent::ServerSetWeaponIndex_Implementation(int32 NewIndex)
 {
-	if (Weapons.IsValidIndex(NewIndex))
+	if (Weapons.IsValidIndex(NewIndex) && NewIndex != CurrentWeaponIndex)
 	{
+		ApplySwitchLockout(CurrentWeaponIndex, NewIndex);
 		CurrentWeaponIndex = NewIndex;
 		OnCurrentWeaponChanged.Broadcast();
 	}
+}
+
+void UArenaWeaponComponent::ApplySwitchLockout(int32 OldIndex, int32 NewIndex)
+{
+	// Q3 bg_pmove.c: lower the old weapon (PutDownTime), then raise the new
+	// one (RaiseTime) - no firing until both have played out.
+	const float PutDown = (Weapons.IsValidIndex(OldIndex) && Weapons[OldIndex])
+		? Weapons[OldIndex]->GetDefaultObject<UArenaWeaponDefinition>()->PutDownTime : 0.0f;
+	const float Raise = (Weapons.IsValidIndex(NewIndex) && Weapons[NewIndex])
+		? Weapons[NewIndex]->GetDefaultObject<UArenaWeaponDefinition>()->RaiseTime : 0.0f;
+	FireLockedUntil = GetWorld()->GetTimeSeconds() + PutDown + Raise;
 }
 
 bool UArenaWeaponComponent::CanFire() const

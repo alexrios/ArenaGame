@@ -66,6 +66,10 @@ protected:
 
 	void SetWeaponIndex(int32 NewIndex);
 
+	// Q3-accurate switch lockout: PutDownTime (old weapon) + RaiseTime (new
+	// weapon) before firing is allowed again (V1 - was previously unenforced).
+	void ApplySwitchLockout(int32 OldIndex, int32 NewIndex);
+
 	UFUNCTION()
 	void OnRep_CurrentWeapon();
 

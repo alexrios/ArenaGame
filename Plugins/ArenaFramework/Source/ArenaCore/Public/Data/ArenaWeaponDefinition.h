@@ -146,6 +146,26 @@ public:
 	UPROPERTY(EditDefaultsOnly, Category = "Visuals")
 	TSoftObjectPtr<UStaticMesh> WorldMesh;
 
+	// FP/TP hand mesh; null falls back to WorldMesh (most OA weapons only
+	// have one model - the same one Q3 drops on death and holds in hand).
+	UPROPERTY(EditDefaultsOnly, Category = "Visuals")
+	TSoftObjectPtr<UStaticMesh> ViewMesh;
+
+	// Attached at the ViewMesh's "tag_flash" socket (Tools/stage_oa_assets.py
+	// WEAPON_FLASH_BARREL); null = weapon has no muzzle flash geometry.
+	UPROPERTY(EditDefaultsOnly, Category = "Visuals")
+	TSoftObjectPtr<UStaticMesh> MuzzleFlashMesh;
+
+	// Attached at the ViewMesh's "tag_barrel" socket, spun by
+	// UArenaViewModelComponent while firing (machinegun/gauntlet).
+	UPROPERTY(EditDefaultsOnly, Category = "Visuals")
+	TSoftObjectPtr<UStaticMesh> BarrelMesh;
+
+	// Per-weapon fine-tune added on top of ArenaCharacter's base FP offset
+	// (some MD3 weapons sit slightly differently relative to their own origin).
+	UPROPERTY(EditDefaultsOnly, Category = "Visuals")
+	FVector ViewModelOffsetAdjust = FVector::ZeroVector;
+
 	UPROPERTY(EditDefaultsOnly, Category = "Visuals")
 	TSoftObjectPtr<UTexture2D> Icon;
 

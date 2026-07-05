@@ -10,6 +10,7 @@ class UArenaAbilitySystemComponent;
 class UArenaCharacterMovementComponent;
 class UArenaMD3BodyComponent;
 class UArenaPlayerModelData;
+class UArenaViewModelComponent;
 class UArenaWeaponComponent;
 class UCameraComponent;
 class UStaticMeshComponent;
@@ -130,6 +131,24 @@ protected:
 
 	UPROPERTY(VisibleAnywhere, Category = "Arena|Weapons")
 	TObjectPtr<UStaticMeshComponent> ThirdPersonWeaponMesh;
+
+	// Muzzle flash / spinning barrel, attached at the weapon mesh's own
+	// tag_flash/tag_barrel sockets (Tools/stage_oa_assets.py). Hidden by
+	// default; UArenaViewModelComponent drives visibility/spin.
+	UPROPERTY(VisibleAnywhere, Category = "Arena|Weapons")
+	TObjectPtr<UStaticMeshComponent> FirstPersonFlashMesh;
+
+	UPROPERTY(VisibleAnywhere, Category = "Arena|Weapons")
+	TObjectPtr<UStaticMeshComponent> FirstPersonBarrelMesh;
+
+	UPROPERTY(VisibleAnywhere, Category = "Arena|Weapons")
+	TObjectPtr<UStaticMeshComponent> ThirdPersonFlashMesh;
+
+	UPROPERTY(VisibleAnywhere, Category = "Arena|Weapons")
+	TObjectPtr<UStaticMeshComponent> ThirdPersonBarrelMesh;
+
+	UPROPERTY(VisibleAnywhere, Category = "Arena|Weapons")
+	TObjectPtr<UArenaViewModelComponent> ViewModelComponent;
 
 	// Camera-relative view-model pose (Q3-style: right and below the eye).
 	UPROPERTY(EditDefaultsOnly, Category = "Arena|Weapons")

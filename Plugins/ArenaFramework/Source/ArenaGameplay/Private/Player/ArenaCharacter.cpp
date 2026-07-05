@@ -29,6 +29,7 @@
 #include "Player/ArenaPlayerState.h"
 #include "Sound/SoundBase.h"
 #include "Weapons/ArenaGA_Fire.h"
+#include "Weapons/ArenaViewModelComponent.h"
 #include "Weapons/ArenaWeaponComponent.h"
 #include "Weapons/ArenaWeaponDefaults.h"
 
@@ -68,6 +69,38 @@ AArenaCharacter::AArenaCharacter(const FObjectInitializer& ObjectInitializer)
 	ThirdPersonWeaponMesh->SetOwnerNoSee(true);
 	ThirdPersonWeaponMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 
+	// Muzzle flash / spinning barrel: attached at the weapon mesh's own
+	// tag_flash/tag_barrel sockets (baked in by ImportOAAssets.py), so no
+	// manual transform is needed here - hidden until a mesh with that socket
+	// is assigned (RefreshWeaponMeshes) and UArenaViewModelComponent drives them.
+	FirstPersonFlashMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("FirstPersonFlashMesh"));
+	FirstPersonFlashMesh->SetupAttachment(FirstPersonWeaponMesh, TEXT("tag_flash"));
+	FirstPersonFlashMesh->SetOnlyOwnerSee(true);
+	FirstPersonFlashMesh->SetCastShadow(false);
+	FirstPersonFlashMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	FirstPersonFlashMesh->SetVisibility(false);
+
+	FirstPersonBarrelMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("FirstPersonBarrelMesh"));
+	FirstPersonBarrelMesh->SetupAttachment(FirstPersonWeaponMesh, TEXT("tag_barrel"));
+	FirstPersonBarrelMesh->SetOnlyOwnerSee(true);
+	FirstPersonBarrelMesh->SetCastShadow(false);
+	FirstPersonBarrelMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+
+	ThirdPersonFlashMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("ThirdPersonFlashMesh"));
+	ThirdPersonFlashMesh->SetupAttachment(ThirdPersonWeaponMesh, TEXT("tag_flash"));
+	ThirdPersonFlashMesh->SetOwnerNoSee(true);
+	ThirdPersonFlashMesh->SetCastShadow(false);
+	ThirdPersonFlashMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	ThirdPersonFlashMesh->SetVisibility(false);
+
+	ThirdPersonBarrelMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("ThirdPersonBarrelMesh"));
+	ThirdPersonBarrelMesh->SetupAttachment(ThirdPersonWeaponMesh, TEXT("tag_barrel"));
+	ThirdPersonBarrelMesh->SetOwnerNoSee(true);
+	ThirdPersonBarrelMesh->SetCastShadow(false);
+	ThirdPersonBarrelMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+
+	ViewModelComponent = CreateDefaultSubobject<UArenaViewModelComponent>(TEXT("ViewModelComponent"));
+
 	WeaponComponent = CreateDefaultSubobject<UArenaWeaponComponent>(TEXT("WeaponComponent"));
 	// Q3 spawn loadout: Gauntlet + Machinegun; everything else comes from pickups.
 	WeaponComponent->DefaultWeapons = {
@@ -92,14 +125,31 @@ void AArenaCharacter::BeginPlay()
 void AArenaCharacter::RefreshWeaponMeshes()
 {
 	const UArenaWeaponDefinition* Weapon = WeaponComponent->GetCurrentWeapon();
-	UStaticMesh* WeaponMesh = (Weapon && !Weapon->WorldMesh.IsNull())
+	UStaticMesh* WorldMesh = (Weapon && !Weapon->WorldMesh.IsNull())
 		? Weapon->WorldMesh.LoadSynchronous() : nullptr;
+	// ViewMesh is a rarely-needed override; every current OA weapon only has
+	// one model, so this transparently falls back to WorldMesh for both FP/TP.
+	UStaticMesh* HandMesh = (Weapon && !Weapon->ViewMesh.IsNull())
+		? Weapon->ViewMesh.LoadSynchronous() : WorldMesh;
+	UStaticMesh* FlashMesh = (Weapon && !Weapon->MuzzleFlashMesh.IsNull())
+		? Weapon->MuzzleFlashMesh.LoadSynchronous() : nullptr;
+	UStaticMesh* BarrelMesh = (Weapon && !Weapon->BarrelMesh.IsNull())
+		? Weapon->BarrelMesh.LoadSynchronous() : nullptr;
 
-	const bool bChanged = FirstPersonWeaponMesh->GetStaticMesh() != WeaponMesh;
-	FirstPersonWeaponMesh->SetStaticMesh(WeaponMesh);
-	ThirdPersonWeaponMesh->SetStaticMesh(WeaponMesh);
+	const bool bChanged = FirstPersonWeaponMesh->GetStaticMesh() != HandMesh;
+	FirstPersonWeaponMesh->SetStaticMesh(HandMesh);
+	ThirdPersonWeaponMesh->SetStaticMesh(HandMesh);
+	FirstPersonFlashMesh->SetStaticMesh(FlashMesh);
+	FirstPersonBarrelMesh->SetStaticMesh(BarrelMesh);
+	ThirdPersonFlashMesh->SetStaticMesh(FlashMesh);
+	ThirdPersonBarrelMesh->SetStaticMesh(BarrelMesh);
+	FirstPersonFlashMesh->SetVisibility(false);
+	ThirdPersonFlashMesh->SetVisibility(false);
+
 	// Editor-tuned offsets land after the constructor snapshot; re-apply.
-	FirstPersonWeaponMesh->SetRelativeLocation(FirstPersonWeaponOffset);
+	const FVector ViewModelOffsetAdjust = Weapon ? Weapon->ViewModelOffsetAdjust : FVector::ZeroVector;
+	const FVector FirstPersonBasePose = FirstPersonWeaponOffset + ViewModelOffsetAdjust;
+	FirstPersonWeaponMesh->SetRelativeLocation(FirstPersonBasePose);
 	if (MD3BodyComponent->HasValidModel())
 	{
 		// Attached to the MD3 body's tag_weapon attach point (RefreshCharacterModel)
@@ -112,14 +162,25 @@ void AArenaCharacter::RefreshWeaponMeshes()
 		ThirdPersonWeaponMesh->SetRelativeLocationAndRotation(ThirdPersonWeaponOffset, ThirdPersonWeaponRotation);
 	}
 
-	// Q3 weapon-change blip, local player only.
-	if (bWeaponMeshInitialized && bChanged && IsLocallyControlled() && !bDead)
+	ViewModelComponent->SetTargets(FirstPersonWeaponMesh, FirstPersonBasePose, FRotator::ZeroRotator,
+		FirstPersonFlashMesh, FirstPersonBarrelMesh, ThirdPersonFlashMesh, ThirdPersonBarrelMesh);
+
+	// Q3 weapon-change blip + raise/drop pose, local player only for the sound
+	// (view-model motion is local-only anyway - other players don't see it).
+	if (bWeaponMeshInitialized && bChanged)
 	{
-		static const FSoftObjectPath ChangeSoundPath(
-			TEXT("/Game/Arena/OA/Sounds/Weapons/S_WeaponChange.S_WeaponChange"));
-		if (USoundBase* ChangeSound = Cast<USoundBase>(ChangeSoundPath.TryLoad()))
+		if (Weapon)
 		{
-			UGameplayStatics::PlaySound2D(this, ChangeSound);
+			ViewModelComponent->NotifyWeaponSwitch(Weapon->PutDownTime, Weapon->RaiseTime);
+		}
+		if (IsLocallyControlled() && !bDead)
+		{
+			static const FSoftObjectPath ChangeSoundPath(
+				TEXT("/Game/Arena/OA/Sounds/Weapons/S_WeaponChange.S_WeaponChange"));
+			if (USoundBase* ChangeSound = Cast<USoundBase>(ChangeSoundPath.TryLoad()))
+			{
+				UGameplayStatics::PlaySound2D(this, ChangeSound);
+			}
 		}
 	}
 	bWeaponMeshInitialized = true;
@@ -136,6 +197,7 @@ void AArenaCharacter::PlayFireEffects()
 	{
 		MD3BodyComponent->NotifyAttack();
 	}
+	ViewModelComponent->NotifyFire();
 	if (HasAuthority())
 	{
 		MulticastFireFX();
@@ -148,6 +210,7 @@ void AArenaCharacter::MulticastFireFX_Implementation()
 	{
 		MD3BodyComponent->NotifyAttack();
 	}
+	ViewModelComponent->NotifyFire();
 	if (IsLocallyControlled())
 	{
 		return; // owner already played the predicted sound

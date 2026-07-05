@@ -254,6 +254,26 @@ Waves: **wave 1** (pipeline bring-up): aggressor, blitzkrieg3, czest1dm + oa_bas
   crashes/errors through a full match; full visual confirmation deferred to
   the C1/B1 spikes and final playtest gate.
 
+- **V1 done: FP weapon presentation.** `UArenaWeaponDefinition` gained `ViewMesh`
+  (null -> `WorldMesh`, unused so far - every OA weapon has one model),
+  `MuzzleFlashMesh`, `BarrelMesh`, `ViewModelOffsetAdjust`; populated for all 8
+  roster weapons from the S0 staging data (machinegun/gauntlet have barrels,
+  8 of them have flashes). `ArenaCharacter` gained 4 more static mesh
+  components (FP/TP flash + FP/TP barrel), attached at the weapon mesh's own
+  `tag_flash`/`tag_barrel` sockets (no manual transform needed - the socket
+  baked in by `ImportOAAssets.py` already **is** the pose) - swapped in
+  `RefreshWeaponMeshes()` alongside the hand mesh. New `UArenaViewModelComponent`
+  (cosmetic `UActorComponent`, no gameplay effect): speed-driven sine bob,
+  mouse-turn sway lag, exponential fire kick, raise/drop lerped over the
+  weapon's own `PutDownTime`/`RaiseTime`, flash unhide (~0.055s + random roll),
+  barrel spin keyed off "fired within the last 0.3s" (simpler than tracking
+  trigger-held state, and machinegun's 0.1s refire never gaps it). Real switch
+  lockout added to `UArenaWeaponComponent` (`FireLockedUntil = now + old.PutDownTime
+  + new.RaiseTime` on both the predicting client and the authoritative server
+  path) - flagged by the plan as a genuine gameplay change; verified via full
+  headless FFA (winner "Major (bot)") + CTF (flag taken by "Angelyss (bot)")
+  regression before committing.
+
 ## Key risks & fallbacks
 
 - **Interchange glTF behavior in 5.8** (morphs on skinned glTF; UV1/COLOR_0 on GLB) — both probes run before any volume work; character fallback = CPU-lerp component (only the glTF writer is discarded); map fallback = in-editor `StaticMeshDescription` mesh building.
