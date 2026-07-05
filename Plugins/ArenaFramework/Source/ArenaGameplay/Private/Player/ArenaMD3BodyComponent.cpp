@@ -1,0 +1,318 @@
+// ArenaFramework
+
+#include "Player/ArenaMD3BodyComponent.h"
+
+#include "Components/SkeletalMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/SkeletalMesh.h"
+#include "Engine/StaticMesh.h"
+#include "Animation/MorphTarget.h"
+#include "GameFramework/Character.h"
+#include "Movement/ArenaCharacterMovementComponent.h"
+
+UArenaMD3BodyComponent::UArenaMD3BodyComponent()
+{
+	PrimaryComponentTick.bCanEverTick = true;
+	SetIsReplicatedByDefault(false); // purely cosmetic, derived from already-replicated movement/state
+
+	LowerComp = CreateDefaultSubobject<USkeletalMeshComponent>(TEXT("MD3Lower"));
+	LowerComp->SetupAttachment(this);
+	LowerComp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	LowerComp->SetCastShadow(true);
+
+	UpperComp = CreateDefaultSubobject<USkeletalMeshComponent>(TEXT("MD3Upper"));
+	UpperComp->SetupAttachment(LowerComp);
+	UpperComp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	UpperComp->SetCastShadow(true);
+
+	HeadComp = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("MD3Head"));
+	HeadComp->SetupAttachment(UpperComp);
+	HeadComp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	HeadComp->SetCastShadow(true);
+
+	WeaponAttachComp = CreateDefaultSubobject<USceneComponent>(TEXT("MD3WeaponAttach"));
+	WeaponAttachComp->SetupAttachment(UpperComp);
+}
+
+void UArenaMD3BodyComponent::BeginPlay()
+{
+	Super::BeginPlay();
+
+	if (const ACharacter* OwnerCharacter = Cast<ACharacter>(GetOwner()))
+	{
+		CachedMovement = Cast<UArenaCharacterMovementComponent>(OwnerCharacter->GetCharacterMovement());
+	}
+
+	// Cosmetic only - nothing here has gameplay effect, so dedicated servers
+	// (which never render) skip all of it.
+	if (GetNetMode() == NM_DedicatedServer)
+	{
+		SetComponentTickEnabled(false);
+	}
+}
+
+void UArenaMD3BodyComponent::SetModel(UArenaPlayerModelData* NewModelData)
+{
+	ModelData = NewModelData;
+	if (!ModelData)
+	{
+		LowerComp->SetSkeletalMesh(nullptr);
+		UpperComp->SetSkeletalMesh(nullptr);
+		HeadComp->SetStaticMesh(nullptr);
+		return;
+	}
+
+	LowerComp->SetSkeletalMesh(ModelData->LowerMesh.LoadSynchronous());
+	UpperComp->SetSkeletalMesh(ModelData->UpperMesh.LoadSynchronous());
+	HeadComp->SetStaticMesh(ModelData->HeadMesh.LoadSynchronous());
+
+	LegsSeq = FArenaMD3Sequencer();
+	TorsoSeq = FArenaMD3Sequencer();
+	LastLegsFrameA = -1;
+	TorsoOverrideEndTime = -1.0f;
+
+	RefreshSkinVariant();
+}
+
+void UArenaMD3BodyComponent::SetTeamId(int32 NewTeamId)
+{
+	TeamId = NewTeamId;
+	RefreshSkinVariant();
+}
+
+void UArenaMD3BodyComponent::RefreshSkinVariant()
+{
+	if (!ModelData)
+	{
+		return;
+	}
+	const FName VariantName = (TeamId == 0) ? FName(TEXT("red")) : (TeamId == 1) ? FName(TEXT("blue")) : FName(TEXT("default"));
+	const FArenaMD3SkinVariant* Variant = ModelData->FindSkinVariant(VariantName);
+	if (!Variant)
+	{
+		Variant = ModelData->FindSkinVariant(FName(TEXT("default")));
+	}
+	if (!Variant)
+	{
+		return;
+	}
+	for (int32 i = 0; i < Variant->LowerMaterials.Num(); ++i)
+	{
+		LowerComp->SetMaterial(i, Variant->LowerMaterials[i]);
+	}
+	for (int32 i = 0; i < Variant->UpperMaterials.Num(); ++i)
+	{
+		UpperComp->SetMaterial(i, Variant->UpperMaterials[i]);
+	}
+	for (int32 i = 0; i < Variant->HeadMaterials.Num(); ++i)
+	{
+		HeadComp->SetMaterial(i, Variant->HeadMaterials[i]);
+	}
+}
+
+void UArenaMD3BodyComponent::NotifyAttack()
+{
+	if (!ModelData || bDead)
+	{
+		return;
+	}
+	TorsoSeq.SetAnim(EArenaMD3Anim::TorsoAttack);
+	const FArenaMD3AnimDef& Def = ModelData->GetAnimDef(EArenaMD3Anim::TorsoAttack);
+	TorsoOverrideEndTime = GetWorld()->GetTimeSeconds() + (Def.Num / FMath::Max(Def.Fps, 1.0f));
+}
+
+void UArenaMD3BodyComponent::NotifyDeath(uint8 DeathVariant, bool bGibbed)
+{
+	if (!ModelData)
+	{
+		return;
+	}
+	bDead = true;
+
+	static const EArenaMD3Anim DeathAnims[3] =
+	{
+		EArenaMD3Anim::BothDeath1, EArenaMD3Anim::BothDeath2, EArenaMD3Anim::BothDeath3,
+	};
+	const EArenaMD3Anim DeathAnim = DeathAnims[DeathVariant % 3];
+	LegsSeq.SetAnim(DeathAnim);
+	TorsoSeq.SetAnim(DeathAnim);
+
+	if (bGibbed)
+	{
+		// P2 spawns real gib meshes; for now just hide the body outright.
+		LowerComp->SetVisibility(false, true);
+		UpperComp->SetVisibility(false, true);
+		HeadComp->SetVisibility(false, true);
+	}
+}
+
+void UArenaMD3BodyComponent::SetFirstPersonHidden(bool bHidden)
+{
+	bFirstPersonHidden = bHidden;
+	LowerComp->SetOwnerNoSee(bHidden);
+	UpperComp->SetOwnerNoSee(bHidden);
+	HeadComp->SetOwnerNoSee(bHidden);
+}
+
+EArenaMD3Anim UArenaMD3BodyComponent::LegsStateToAnim(EArenaMD3LegsState State)
+{
+	switch (State)
+	{
+		case EArenaMD3LegsState::Idle: return EArenaMD3Anim::LegsIdle;
+		case EArenaMD3LegsState::IdleCrouch: return EArenaMD3Anim::LegsIdleCr;
+		case EArenaMD3LegsState::Walk: return EArenaMD3Anim::LegsWalk;
+		case EArenaMD3LegsState::WalkCrouch: return EArenaMD3Anim::LegsWalkCr;
+		case EArenaMD3LegsState::Run: return EArenaMD3Anim::LegsRun;
+		case EArenaMD3LegsState::Back: return EArenaMD3Anim::LegsBack;
+		case EArenaMD3LegsState::Jump: return EArenaMD3Anim::LegsJump;
+		case EArenaMD3LegsState::Land: return EArenaMD3Anim::LegsLand;
+		default: return EArenaMD3Anim::LegsIdle;
+	}
+}
+
+EArenaMD3LegsState UArenaMD3BodyComponent::DeriveLegsState() const
+{
+	const UArenaCharacterMovementComponent* Movement = CachedMovement.Get();
+	if (!Movement || !GetOwner())
+	{
+		return EArenaMD3LegsState::Idle;
+	}
+
+	if (Movement->IsFalling())
+	{
+		return EArenaMD3LegsState::Jump;
+	}
+
+	const FVector Velocity2D = Movement->Velocity * FVector(1.0f, 1.0f, 0.0f);
+	const float Speed = Velocity2D.Size();
+	const bool bCrouching = Movement->IsCrouching();
+
+	if (Speed < IdleSpeedThreshold)
+	{
+		return bCrouching ? EArenaMD3LegsState::IdleCrouch : EArenaMD3LegsState::Idle;
+	}
+
+	const FVector Forward = GetOwner()->GetActorForwardVector();
+	const float Dot = FVector::DotProduct(Velocity2D.GetSafeNormal(), Forward);
+	if (Dot < -BackwardDotThreshold)
+	{
+		return EArenaMD3LegsState::Back;
+	}
+	if (bCrouching)
+	{
+		return EArenaMD3LegsState::WalkCrouch;
+	}
+	return (Speed > RunSpeedThreshold) ? EArenaMD3LegsState::Run : EArenaMD3LegsState::Walk;
+}
+
+void UArenaMD3BodyComponent::ApplyMorphs(USkeletalMeshComponent* Comp, int32 FrameA, int32 FrameB, float Alpha)
+{
+	if (!Comp || !Comp->GetSkeletalMeshAsset())
+	{
+		return;
+	}
+	Comp->ClearMorphTargets();
+	const TArray<TObjectPtr<UMorphTarget>>& Morphs = Comp->GetSkeletalMeshAsset()->GetMorphTargets();
+
+	auto ApplyOne = [&Comp, &Morphs](int32 Frame, float Weight)
+	{
+		if (Frame <= 0 || Weight <= 0.0f)
+		{
+			return; // frame 0 IS the base mesh - no morph target needed to show it
+		}
+		const int32 Index = Frame - 1;
+		if (Morphs.IsValidIndex(Index) && Morphs[Index])
+		{
+			Comp->SetMorphTarget(Morphs[Index]->GetFName(), Weight);
+		}
+	};
+
+	if (FrameA == FrameB)
+	{
+		ApplyOne(FrameA, 1.0f);
+	}
+	else
+	{
+		ApplyOne(FrameA, 1.0f - Alpha);
+		ApplyOne(FrameB, Alpha);
+	}
+}
+
+void UArenaMD3BodyComponent::ApplyTagTransform(USceneComponent* Child, const FArenaMD3TagTrack& Track, int32 FrameA, int32 FrameB, float Alpha) const
+{
+	if (!Child || Track.Frames.Num() == 0)
+	{
+		return;
+	}
+	const FTransform& A = Track.Frames.IsValidIndex(FrameA) ? Track.Frames[FrameA] : Track.Frames[0];
+	const FTransform& B = Track.Frames.IsValidIndex(FrameB) ? Track.Frames[FrameB] : A;
+
+	FTransform Result = A;
+	Result.Blend(A, B, Alpha);
+	Child->SetRelativeTransform(Result);
+}
+
+void UArenaMD3BodyComponent::PlayFootstep()
+{
+	// A1 wires real footstep audio (per-model FootstepClass -> sound) here.
+}
+
+void UArenaMD3BodyComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
+{
+	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
+	if (!ModelData)
+	{
+		return;
+	}
+
+	if (!bDead)
+	{
+		LegsState = DeriveLegsState();
+		LegsSeq.SetAnim(LegsStateToAnim(LegsState));
+
+		if (TorsoOverrideEndTime >= 0.0f && GetWorld()->GetTimeSeconds() >= TorsoOverrideEndTime)
+		{
+			TorsoOverrideEndTime = -1.0f;
+		}
+		if (TorsoOverrideEndTime < 0.0f)
+		{
+			TorsoSeq.SetAnim(EArenaMD3Anim::TorsoStand);
+		}
+	}
+
+	LegsSeq.Tick(DeltaTime);
+	TorsoSeq.Tick(DeltaTime);
+
+	int32 LegsA, LegsB, TorsoA, TorsoB;
+	float LegsAlpha, TorsoAlpha;
+	const FArenaMD3AnimDef& LegsDef = ModelData->GetAnimDef(LegsSeq.Anim);
+	const FArenaMD3AnimDef& TorsoDef = ModelData->GetAnimDef(TorsoSeq.Anim);
+	LegsSeq.GetFrames(LegsDef, LegsA, LegsB, LegsAlpha);
+	TorsoSeq.GetFrames(TorsoDef, TorsoA, TorsoB, TorsoAlpha);
+
+	ApplyMorphs(LowerComp, LegsA, LegsB, LegsAlpha);
+	ApplyMorphs(UpperComp, TorsoA, TorsoB, TorsoAlpha);
+
+	ApplyTagTransform(UpperComp, ModelData->TagTorso, LegsA, LegsB, LegsAlpha);
+	ApplyTagTransform(HeadComp, ModelData->TagHead, TorsoA, TorsoB, TorsoAlpha);
+	ApplyTagTransform(WeaponAttachComp, ModelData->TagWeapon, TorsoA, TorsoB, TorsoAlpha);
+
+	// Footsteps at the half-cycle boundary of WALK/RUN/BACK/WALKCR (Q3
+	// approximation: two footfalls per full animation cycle).
+	const bool bWalkingCycle = !bDead &&
+		(LegsState == EArenaMD3LegsState::Walk || LegsState == EArenaMD3LegsState::Run ||
+		 LegsState == EArenaMD3LegsState::Back || LegsState == EArenaMD3LegsState::WalkCrouch);
+	if (bWalkingCycle && LastLegsFrameA >= 0 && LegsDef.Num > 0)
+	{
+		const int32 Half = FMath::Max(LegsDef.Num / 2, 1);
+		const int32 Rel = LegsA - LegsDef.First;
+		const int32 LastRel = LastLegsFrameA - LegsDef.First;
+		const bool bCrossedHalf = (LastRel < Half && Rel >= Half);
+		const bool bWrapped = (Rel < LastRel);
+		if (bCrossedHalf || bWrapped)
+		{
+			PlayFootstep();
+		}
+	}
+	LastLegsFrameA = LegsA;
+}
