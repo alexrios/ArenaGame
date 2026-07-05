@@ -95,3 +95,39 @@ UArenaGE_Haste::UArenaGE_Haste()
 	DurationMagnitude = FScalableFloat(30.0f);
 	Modifiers.Add(MakeMultiplier(UArenaCombatSet::GetSpeedMultiplierAttribute(), 1.3f));
 }
+
+UArenaRegenExecution::UArenaRegenExecution()
+{
+	RelevantAttributesToCapture.Add(DecayStatics().HealthDef);
+	RelevantAttributesToCapture.Add(DecayStatics().MaxHealthDef);
+}
+
+void UArenaRegenExecution::Execute_Implementation(
+	const FGameplayEffectCustomExecutionParameters& ExecutionParams,
+	FGameplayEffectCustomExecutionOutput& OutExecutionOutput) const
+{
+	FAggregatorEvaluateParameters EvaluateParams;
+	float Health = 0.0f, MaxHealth = 100.0f;
+	ExecutionParams.AttemptCalculateCapturedAttributeMagnitude(DecayStatics().HealthDef, EvaluateParams, Health);
+	ExecutionParams.AttemptCalculateCapturedAttributeMagnitude(DecayStatics().MaxHealthDef, EvaluateParams, MaxHealth);
+
+	// Q3: +15 while below max, +5 while below 2x max (the decay GE counteracts above max).
+	const float Amount = Health < MaxHealth ? 15.0f : (Health < 2.0f * MaxHealth ? 5.0f : 0.0f);
+	if (Amount > 0.0f)
+	{
+		OutExecutionOutput.AddOutputModifier(FGameplayModifierEvaluatedData(
+			UArenaHealthSet::GetHealthAttribute(), EGameplayModOp::Additive, Amount));
+	}
+}
+
+UArenaGE_Regen::UArenaGE_Regen()
+{
+	DurationPolicy = EGameplayEffectDurationType::HasDuration;
+	DurationMagnitude = FScalableFloat(30.0f);
+	Period = 1.0f;
+	bExecutePeriodicEffectOnApplication = false;
+
+	FGameplayEffectExecutionDefinition Execution;
+	Execution.CalculationClass = UArenaRegenExecution::StaticClass();
+	Executions.Add(Execution);
+}

@@ -38,6 +38,10 @@ public:
 		AActor* /*EffectInstigator*/, AActor* /*EffectCauser*/, const FGameplayEffectSpec& /*Spec*/);
 	mutable FArenaOutOfHealthDelegate OnOutOfHealth;
 
+	// Server-only: any damage landed (drives the attacker's hit-confirm, Q3 EV_HIT).
+	DECLARE_MULTICAST_DELEGATE_TwoParams(FArenaDamagedDelegate, AActor* /*EffectInstigator*/, float /*Damage*/);
+	mutable FArenaDamagedDelegate OnDamageTaken;
+
 	// Respawn attribute resets bypass the GE pipeline (direct base sets), so the
 	// death latch is cleared explicitly. Replaced by GE_Arena_Reset later.
 	void ResetSpawnState() const { bOutOfHealth = false; }

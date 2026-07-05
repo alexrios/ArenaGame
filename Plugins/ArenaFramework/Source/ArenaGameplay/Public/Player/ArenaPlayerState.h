@@ -4,6 +4,7 @@
 
 #include "GameFramework/PlayerState.h"
 #include "AbilitySystemInterface.h"
+#include "ArenaTeamAgentInterface.h"
 #include "ArenaPlayerState.generated.h"
 
 class UArenaAbilitySystemComponent;
@@ -17,7 +18,7 @@ class UArenaAmmoSet;
  * Bots get one too via AArenaBotController::bWantsPlayerState.
  */
 UCLASS()
-class ARENAGAMEPLAY_API AArenaPlayerState : public APlayerState, public IAbilitySystemInterface
+class ARENAGAMEPLAY_API AArenaPlayerState : public APlayerState, public IAbilitySystemInterface, public IArenaTeamAgentInterface
 {
 	GENERATED_BODY()
 
@@ -37,6 +38,23 @@ public:
 
 	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Arena|Score")
 	int32 Deaths = 0;
+
+	// 0 = Red, 1 = Blue, 255 = none (FFA).
+	static constexpr uint8 NoTeam = 255;
+
+	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Arena|Team")
+	uint8 TeamId = 255;
+
+	bool IsSameTeam(const AArenaPlayerState* Other) const
+	{
+		return Other && TeamId != NoTeam && TeamId == Other->TeamId;
+	}
+
+	//~IArenaTeamAgentInterface
+	virtual uint8 GetArenaTeamId() const override { return TeamId; }
+
+	// Server-only: award tracking (Excellent = 2 kills < 3s).
+	float LastKillTime = -100.0f;
 
 	const UArenaHealthSet* GetHealthSet() const { return HealthSet; }
 	const UArenaCombatSet* GetCombatSet() const { return CombatSet; }

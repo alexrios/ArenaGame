@@ -53,3 +53,27 @@ class ARENACORE_API UArenaGE_Haste : public UGameplayEffect
 public:
 	UArenaGE_Haste();
 };
+
+/** Regen tick: +15/s below MaxHealth, +5/s below 2x (g_active.c:441-455). */
+UCLASS()
+class ARENACORE_API UArenaRegenExecution : public UGameplayEffectExecutionCalculation
+{
+	GENERATED_BODY()
+
+public:
+	UArenaRegenExecution();
+
+	virtual void Execute_Implementation(
+		const FGameplayEffectCustomExecutionParameters& ExecutionParams,
+		FGameplayEffectCustomExecutionOutput& OutExecutionOutput) const override;
+};
+
+/** Regeneration powerup: 30s of the regen tick. */
+UCLASS()
+class ARENACORE_API UArenaGE_Regen : public UGameplayEffect
+{
+	GENERATED_BODY()
+
+public:
+	UArenaGE_Regen();
+};

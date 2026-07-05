@@ -45,6 +45,16 @@ public:
 	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Arena|Match")
 	FString WinnerName;
 
+	// Team play (TDM/CTF). Index 0 = Red, 1 = Blue.
+	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Arena|Team")
+	bool bTeamGame = false;
+
+	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Arena|Team")
+	bool bFriendlyFire = false;
+
+	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Arena|Team")
+	TArray<int32> TeamScores;
+
 	// Seconds remaining (negative during sudden death), or elapsed when no limit.
 	UFUNCTION(BlueprintPure, Category = "Arena|Match")
 	float GetMatchClockSeconds() const;

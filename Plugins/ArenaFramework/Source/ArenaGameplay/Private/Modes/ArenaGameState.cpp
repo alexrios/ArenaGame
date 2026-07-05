@@ -16,6 +16,9 @@ void AArenaGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutL
 	DOREPLIFETIME(AArenaGameState, TimeLimitSeconds);
 	DOREPLIFETIME(AArenaGameState, MatchStartServerTime);
 	DOREPLIFETIME(AArenaGameState, WinnerName);
+	DOREPLIFETIME(AArenaGameState, bTeamGame);
+	DOREPLIFETIME(AArenaGameState, bFriendlyFire);
+	DOREPLIFETIME(AArenaGameState, TeamScores);
 }
 
 float AArenaGameState::GetMatchClockSeconds() const

@@ -45,6 +45,10 @@ protected:
 	void Think();
 	AArenaCharacter* FindVisibleEnemy() const;
 	AActor* PickGoal() const;
+
+	// MoveToActor fails for goals hovering above the navmesh (flags on plinths):
+	// project onto nav with a generous vertical extent and move to the point.
+	void MoveToGoal(AActor* Goal);
 	void UpdateWeaponChoice(float EnemyDistance);
 	void UpdateEngage(AArenaCharacter* Enemy, float Now);
 	void TryFire(const AArenaCharacter* Enemy, float Now);
@@ -62,6 +66,9 @@ protected:
 	TWeakObjectPtr<AActor> CurrentGoal;
 	TMap<TWeakObjectPtr<AActor>, float> AvoidUntil;
 	float NextStrafeTime = 0.0f;
+	float EngageStartTime = 0.0f;
+	// While set, ignore enemies beyond point-blank and press the objective.
+	float ObjectiveFocusUntil = 0.0f;
 	FVector CurrentAimError = FVector::ZeroVector;
 	float NextAimErrorTime = 0.0f;
 

@@ -69,6 +69,16 @@ void AArenaDebugHUD::DrawStatusCluster(const APawn* Pawn)
 
 	DrawRect(FLinearColor::White, Canvas->SizeX * 0.5f - 2.0f, Canvas->SizeY * 0.5f - 2.0f, 4.0f, 4.0f);
 
+	// Hitmarker: four diagonal ticks for 0.2s after a confirmed hit.
+	if (GetWorld()->GetTimeSeconds() - LastHitConfirmTime < 0.2f)
+	{
+		const float CX = Canvas->SizeX * 0.5f, CY = Canvas->SizeY * 0.5f;
+		for (const FVector2D& Dir : { FVector2D(1, 1), FVector2D(-1, 1), FVector2D(1, -1), FVector2D(-1, -1) })
+		{
+			Draw2DLine(CX + Dir.X * 8, CY + Dir.Y * 8, CX + Dir.X * 16, CY + Dir.Y * 16, FColor::Red);
+		}
+	}
+
 	const AArenaPlayerState* ArenaPS = Pawn->GetPlayerState<AArenaPlayerState>();
 	const UAbilitySystemComponent* ASC = ArenaPS ? ArenaPS->GetArenaAbilitySystemComponent() : nullptr;
 	if (!ASC)
@@ -129,7 +139,14 @@ void AArenaDebugHUD::DrawMatchInfo()
 	{
 		Best = FMath::Max(Best, FMath::RoundToInt(PS->GetScore()));
 	}
-	if (MyPS)
+	if (GS->bTeamGame && GS->TeamScores.Num() >= 2)
+	{
+		DrawTextLine(FString::Printf(TEXT("RED %d"), GS->TeamScores[0]),
+			Canvas->SizeX * 0.5f - 90.0f, 48.0f, FLinearColor::Red, true);
+		DrawTextLine(FString::Printf(TEXT("BLUE %d"), GS->TeamScores[1]),
+			Canvas->SizeX * 0.5f + 30.0f, 48.0f, FLinearColor(0.3f, 0.5f, 1.0f), true);
+	}
+	else if (MyPS)
 	{
 		DrawTextLine(FString::Printf(TEXT("Frags %d   Leader %d%s"),
 			FMath::RoundToInt(MyPS->GetScore()), Best,
@@ -223,10 +240,13 @@ void AArenaDebugHUD::DrawScoreboard()
 
 	for (const AArenaPlayerState* PS : GetRankedPlayers(GS))
 	{
+		const FLinearColor RowColor =
+			PS->TeamId == 0 ? FLinearColor::Red :
+			PS->TeamId == 1 ? FLinearColor(0.3f, 0.5f, 1.0f) : FLinearColor::White;
 		DrawTextLine(FString::Printf(TEXT("%-20s %5d %7d %8d %6d"),
 			*PS->GetPlayerName().Left(20), FMath::RoundToInt(PS->GetScore()),
 			PS->Kills, PS->Deaths, FMath::RoundToInt(PS->GetPingInMilliseconds())),
-			Canvas->SizeX * 0.5f, Y, FLinearColor::White, false, true);
+			Canvas->SizeX * 0.5f, Y, RowColor, false, true);
 		Y += 22.0f;
 	}
 }

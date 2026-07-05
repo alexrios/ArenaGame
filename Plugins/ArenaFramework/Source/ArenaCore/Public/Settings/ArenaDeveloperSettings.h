@@ -5,6 +5,8 @@
 #include "Engine/DeveloperSettings.h"
 #include "ArenaDeveloperSettings.generated.h"
 
+class APawn;
+
 /**
  * Project-level framework defaults (the Q3 server-cvar replacement).
  * Shipped defaults live here; live-iteration knobs are Arena.* console variables;
@@ -55,4 +57,9 @@ public:
 	// Bot skill 1-5 (Q3: I Can Win .. Nightmare).
 	UPROPERTY(Config, EditAnywhere, Category = "Bots", meta = (ClampMin = "1", ClampMax = "5"))
 	int32 BotSkill = 3;
+
+	// Pawn class for every Arena mode (project sets its dressed character here;
+	// the framework never references game content directly).
+	UPROPERTY(Config, EditAnywhere, Category = "Pawn")
+	TSoftClassPtr<APawn> DefaultPawnClassOverride;
 };

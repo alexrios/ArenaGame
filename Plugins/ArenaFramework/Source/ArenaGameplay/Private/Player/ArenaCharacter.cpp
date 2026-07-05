@@ -19,6 +19,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "Net/UnrealNetwork.h"
 #include "Player/ArenaDebugHUD.h"
+#include "Player/ArenaPlayerController.h"
 #include "Player/ArenaPlayerState.h"
 #include "Sound/SoundBase.h"
 #include "Weapons/ArenaGA_Fire.h"
@@ -109,6 +110,7 @@ void AArenaCharacter::PossessedBy(AController* NewController)
 	{
 		ArenaPS->ResetSpawnAttributes();
 		ArenaPS->GetHealthSet()->OnOutOfHealth.AddUObject(this, &AArenaCharacter::HandleOutOfHealth);
+		ArenaPS->GetHealthSet()->OnDamageTaken.AddUObject(this, &AArenaCharacter::HandleDamageTaken);
 
 		// Grant the fire ability once per ASC (it survives respawns on the PlayerState).
 		UArenaAbilitySystemComponent* ASC = ArenaPS->GetArenaAbilitySystemComponent();
@@ -130,6 +132,7 @@ void AArenaCharacter::HandleOutOfHealth(AActor* EffectInstigator, AActor* Effect
 	if (const AArenaPlayerState* ArenaPS = GetPlayerState<AArenaPlayerState>())
 	{
 		ArenaPS->GetHealthSet()->OnOutOfHealth.RemoveAll(this);
+		ArenaPS->GetHealthSet()->OnDamageTaken.RemoveAll(this);
 		if (SpeedMultiplierHandle.IsValid())
 		{
 			ArenaPS->GetArenaAbilitySystemComponent()->GetGameplayAttributeValueChangeDelegate(
@@ -147,6 +150,20 @@ void AArenaCharacter::HandleOutOfHealth(AActor* EffectInstigator, AActor* Effect
 
 	DetachFromControllerPendingDestroy();
 	SetLifeSpan(10.0f); // corpse despawn
+}
+
+void AArenaCharacter::HandleDamageTaken(AActor* EffectInstigator, float Damage)
+{
+	// Notify the ATTACKER's client (Q3 EV_HIT hit-confirm). Instigator is the
+	// attacker's PlayerState; its owner is the controller.
+	if (const APlayerState* AttackerPS = Cast<APlayerState>(EffectInstigator);
+		AttackerPS && AttackerPS != GetPlayerState<APlayerState>())
+	{
+		if (AArenaPlayerController* AttackerPC = Cast<AArenaPlayerController>(AttackerPS->GetOwner()))
+		{
+			AttackerPC->ClientHitConfirm();
+		}
+	}
 }
 
 void AArenaCharacter::OnRep_Dead()

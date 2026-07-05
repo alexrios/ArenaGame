@@ -30,6 +30,9 @@ public:
 	 */
 	virtual void PlayerKilled(AController* VictimController, AActor* Killer, const FGameplayTagContainer& ModTags);
 
+	// Pawn class comes from UArenaDeveloperSettings (project content override).
+	virtual UClass* GetDefaultPawnClassForController_Implementation(AController* InController) override;
+
 	/**
 	 * Q3 SelectRandomFurthestSpawnPoint (g_client.c): sort unoccupied starts by
 	 * distance from the player's death spot, pick randomly among the farthest half.
@@ -45,8 +48,11 @@ protected:
 	 * match; timelimit ends it unless the lead is tied (sudden death: play on
 	 * until untied). Polled at 1 Hz and re-checked on every kill.
 	 */
-	void CheckWinConditions();
+	virtual void CheckWinConditions();
+	// The mode-specific scoring hook (replaces Q3's scattered g_gametype branches).
+	virtual void ScoreKill(class AArenaPlayerState* KillerPS, class AArenaPlayerState* VictimPS, bool bSuicide);
 	void EndArenaMatch(class AArenaPlayerState* Winner);
+	void EndArenaMatchByName(const FString& WinnerName, int32 WinnerScore);
 	void TravelToRestart();
 
 	// Simple auto-respawn until fire-to-respawn (Q3: min 1.7s, forced at g_forcerespawn).

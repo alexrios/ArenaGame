@@ -24,7 +24,7 @@ def clear_existing_level():
         unreal.DirectionalLight, unreal.SkyLight, unreal.SkyAtmosphere,
         unreal.ArenaJumpPad, unreal.ArenaTeleporter, unreal.ArenaTeleportDestination,
         unreal.ArenaHurtVolume, unreal.ArenaMoverPlatform, unreal.ArenaPickupSpawner,
-        unreal.NavMeshBoundsVolume,
+        unreal.NavMeshBoundsVolume, unreal.RecastNavMesh,
     )
     for actor in list(eas.get_all_level_actors()):
         if isinstance(actor, destroy_types):

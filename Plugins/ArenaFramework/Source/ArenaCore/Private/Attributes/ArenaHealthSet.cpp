@@ -49,6 +49,7 @@ void UArenaHealthSet::PostGameplayEffectExecute(const FGameplayEffectModCallback
 		{
 			// Q3 clamps corpse health at -999; gib below GIB_HEALTH -40 (M-later cue).
 			SetHealth(FMath::Clamp(GetHealth() - Damage, 0.0f, 2.0f * GetMaxHealth()));
+			OnDamageTaken.Broadcast(Data.EffectSpec.GetEffectContext().GetOriginalInstigator(), Damage);
 
 			if (GetHealth() <= 0.0f && !bOutOfHealth)
 			{

@@ -68,18 +68,7 @@ void AArenaGameMode::PlayerKilled(AController* VictimController, AActor* Killer,
 			VictimPS->bHasDeathLocation = true;
 		}
 	}
-	if (bSuicide)
-	{
-		if (VictimPS)
-		{
-			VictimPS->SetScore(VictimPS->GetScore() - 1);
-		}
-	}
-	else
-	{
-		KillerPS->SetScore(KillerPS->GetScore() + 1);
-		KillerPS->Kills++;
-	}
+	ScoreKill(KillerPS, VictimPS, bSuicide);
 
 	// Kill feed: first Arena.Damage.Mod.* tag identifies the weapon.
 	FGameplayTag ModTag;
@@ -97,6 +86,26 @@ void AArenaGameMode::PlayerKilled(AController* VictimController, AActor* Killer,
 			bSuicide ? FString() : KillerPS->GetPlayerName(),
 			VictimPS ? VictimPS->GetPlayerName() : TEXT("?"),
 			ModTag, bSuicide);
+
+		// Awards (M8): Excellent = 2 frags within 3s (CARNAGE_REWARD_TIME);
+		// Humiliation = gauntlet kill (g_combat.c:518-543).
+		if (!bSuicide && KillerPS)
+		{
+			const float Now = GetWorld()->GetTimeSeconds();
+			if (Now - KillerPS->LastKillTime < 3.0f)
+			{
+				GS->MulticastKillFeed(FString(),
+					FString::Printf(TEXT("%s: EXCELLENT!"), *KillerPS->GetPlayerName()),
+					FGameplayTag(), true);
+			}
+			if (ModTag == ArenaGameplayTags::Mod_Gauntlet)
+			{
+				GS->MulticastKillFeed(FString(),
+					FString::Printf(TEXT("%s: HUMILIATION!"), *KillerPS->GetPlayerName()),
+					FGameplayTag(), true);
+			}
+			KillerPS->LastKillTime = Now;
+		}
 	}
 
 	UE_LOG(LogTemp, Log, TEXT("[Arena] %s (%d) fragged %s (%s%s)"),
@@ -111,6 +120,36 @@ void AArenaGameMode::PlayerKilled(AController* VictimController, AActor* Killer,
 		RespawnDelay, false);
 
 	CheckWinConditions();
+}
+
+void AArenaGameMode::ScoreKill(AArenaPlayerState* KillerPS, AArenaPlayerState* VictimPS, bool bSuicide)
+{
+	// FFA (g_combat.c:513): frag +1, suicide -1.
+	if (bSuicide)
+	{
+		if (VictimPS)
+		{
+			VictimPS->SetScore(VictimPS->GetScore() - 1);
+		}
+	}
+	else if (KillerPS)
+	{
+		KillerPS->SetScore(KillerPS->GetScore() + 1);
+		KillerPS->Kills++;
+	}
+}
+
+UClass* AArenaGameMode::GetDefaultPawnClassForController_Implementation(AController* InController)
+{
+	const UArenaDeveloperSettings* Settings = GetDefault<UArenaDeveloperSettings>();
+	if (!Settings->DefaultPawnClassOverride.IsNull())
+	{
+		if (UClass* Loaded = Settings->DefaultPawnClassOverride.LoadSynchronous())
+		{
+			return Loaded;
+		}
+	}
+	return Super::GetDefaultPawnClassForController_Implementation(InController);
 }
 
 void AArenaGameMode::CheckWinConditions()
@@ -170,12 +209,17 @@ void AArenaGameMode::CheckWinConditions()
 
 void AArenaGameMode::EndArenaMatch(AArenaPlayerState* Winner)
 {
+	EndArenaMatchByName(Winner ? Winner->GetPlayerName() : TEXT("?"),
+		Winner ? FMath::RoundToInt(Winner->GetScore()) : 0);
+}
+
+void AArenaGameMode::EndArenaMatchByName(const FString& WinnerName, int32 WinnerScore)
+{
 	if (AArenaGameState* GS = GetGameState<AArenaGameState>())
 	{
-		GS->WinnerName = Winner ? Winner->GetPlayerName() : TEXT("?");
+		GS->WinnerName = WinnerName;
 	}
-	UE_LOG(LogTemp, Log, TEXT("[Arena] MATCH OVER - winner: %s (%d frags)"),
-		Winner ? *Winner->GetPlayerName() : TEXT("?"), Winner ? (int32)Winner->GetScore() : 0);
+	UE_LOG(LogTemp, Log, TEXT("[Arena] MATCH OVER - winner: %s (%d)"), *WinnerName, WinnerScore);
 
 	GetWorldTimerManager().ClearTimer(WinCheckTimerHandle);
 	EndMatch(); // -> WaitingPostMatch, replicated via GameState

@@ -10,8 +10,11 @@
 #include "Data/ArenaWeaponDefinition.h"
 #include "EngineUtils.h"
 #include "Items/ArenaPickupSpawner.h"
+#include "Modes/ArenaFlag.h"
 #include "Navigation/PathFollowingComponent.h"
+#include "NavigationSystem.h"
 #include "Player/ArenaCharacter.h"
+#include "Player/ArenaPlayerState.h"
 #include "TimerManager.h"
 #include "Weapons/ArenaGA_Fire.h"
 #include "Weapons/ArenaWeaponComponent.h"
@@ -66,6 +69,7 @@ AArenaCharacter* AArenaBotController::FindVisibleEnemy() const
 	AArenaCharacter* Best = nullptr;
 	float BestDistSq = FMath::Square(SightRange);
 	const FVector Eye = MyPawn->GetPawnViewLocation();
+	const AArenaPlayerState* MyPS = GetPlayerState<AArenaPlayerState>();
 
 	for (TActorIterator<AArenaCharacter> It(GetWorld()); It; ++It)
 	{
@@ -73,6 +77,10 @@ AArenaCharacter* AArenaBotController::FindVisibleEnemy() const
 		if (Candidate == MyPawn || Candidate->IsDead())
 		{
 			continue;
+		}
+		if (MyPS && MyPS->IsSameTeam(Candidate->GetPlayerState<AArenaPlayerState>()))
+		{
+			continue; // never target teammates
 		}
 		const float DistSq = FVector::DistSquared(Eye, Candidate->GetActorLocation());
 		if (DistSq >= BestDistSq)
@@ -105,6 +113,30 @@ AActor* AArenaBotController::PickGoal() const
 	const float Health = ASC->GetNumericAttribute(UArenaHealthSet::GetHealthAttribute());
 	const float Armor = ASC->GetNumericAttribute(UArenaHealthSet::GetArmorAttribute());
 	const float Now = GetWorld()->GetTimeSeconds();
+
+	// CTF objectives dominate item collection (attacker-by-default role).
+	if (const AArenaPlayerState* MyPS = GetPlayerState<AArenaPlayerState>();
+		MyPS && MyPS->TeamId != AArenaPlayerState::NoTeam)
+	{
+		AArenaFlag* MyFlag = nullptr;
+		AArenaFlag* EnemyFlag = nullptr;
+		for (TActorIterator<AArenaFlag> It(GetWorld()); It; ++It)
+		{
+			(It->TeamId == MyPS->TeamId ? MyFlag : EnemyFlag) = *It;
+		}
+		if (EnemyFlag && EnemyFlag->GetCarrier() == GetPawn() && MyFlag)
+		{
+			return MyFlag; // carrying: beeline home to capture
+		}
+		if (MyFlag && MyFlag->FlagState == EArenaFlagState::Dropped)
+		{
+			return MyFlag; // return our dropped flag
+		}
+		if (EnemyFlag && EnemyFlag->FlagState != EArenaFlagState::Carried && Health > 40.0f)
+		{
+			return EnemyFlag; // go steal
+		}
+	}
 
 	AActor* Best = nullptr;
 	float BestScore = 0.0f;
@@ -151,6 +183,29 @@ AActor* AArenaBotController::PickGoal() const
 		}
 	}
 	return Best;
+}
+
+void AArenaBotController::MoveToGoal(AActor* Goal)
+{
+	if (!Goal)
+	{
+		return;
+	}
+	UNavigationSystemV1* NavSys = FNavigationSystem::GetCurrent<UNavigationSystemV1>(GetWorld());
+	FNavLocation Projected;
+	if (NavSys && NavSys->ProjectPointToNavigation(
+		Goal->GetActorLocation(), Projected, FVector(400.0f, 400.0f, 600.0f)))
+	{
+		const EPathFollowingRequestResult::Type Result = MoveToLocation(Projected.Location, 50.0f);
+		UE_LOG(LogTemp, Verbose, TEXT("[BotDiag] %s MoveToLocation(%s proj) -> %d"),
+			*GetNameSafe(GetPlayerState<APlayerState>()), *GetNameSafe(Goal), (int32)Result);
+	}
+	else
+	{
+		const EPathFollowingRequestResult::Type Result = MoveToActor(Goal, 30.0f);
+		UE_LOG(LogTemp, Verbose, TEXT("[BotDiag] %s MoveToActor(%s, NO PROJECTION) -> %d"),
+			*GetNameSafe(GetPlayerState<APlayerState>()), *GetNameSafe(Goal), (int32)Result);
+	}
 }
 
 void AArenaBotController::UpdateWeaponChoice(float EnemyDistance)
@@ -204,17 +259,65 @@ void AArenaBotController::Think()
 	}
 	const float Now = GetWorld()->GetTimeSeconds();
 
-	if (AArenaCharacter* Visible = FindVisibleEnemy())
+	// CTF: flag carriers flee home and never stop to fight (Q3 carrier behavior).
+	bool bCarryingFlag = false;
+	bool bObjectiveExists = false;
+	for (TActorIterator<AArenaFlag> It(GetWorld()); It; ++It)
+	{
+		bObjectiveExists = true;
+		if (It->GetCarrier() == MyPawn)
+		{
+			bCarryingFlag = true;
+		}
+	}
+	if (bCarryingFlag)
+	{
+		State = EBotState::Collect;
+		Enemy = nullptr;
+		if (AActor* Goal = PickGoal()) // returns own flag base while carrying
+		{
+			CurrentGoal = Goal;
+			MoveToGoal(Goal);
+		}
+		return;
+	}
+
+	AArenaCharacter* Visible = FindVisibleEnemy();
+
+	// Objective focus: after disengaging for the flag, IGNORE enemies beyond
+	// point-blank for a window - otherwise the 0.2s think loop re-engages
+	// instantly on an open map and the bot never crosses the field.
+	if (Visible && Now < ObjectiveFocusUntil &&
+		FVector::Dist(MyPawn->GetActorLocation(), Visible->GetActorLocation()) > 800.0f)
+	{
+		Visible = nullptr;
+	}
+
+	if (Visible)
 	{
 		if (Enemy != Visible)
 		{
 			FirstSeenTime = Now; // reaction gate re-arms on new target (ai_dmq3 REACTIONTIME)
 			Enemy = Visible;
 		}
+		if (State != EBotState::Engage)
+		{
+			EngageStartTime = Now;
+		}
 		LastSeenTime = Now;
 		LastKnownEnemyPos = Visible->GetActorLocation();
 		LastKnownEnemyVel = Visible->GetVelocity();
 		State = EBotState::Engage;
+
+		// Objective pull: after 6s of fighting, break off toward the flag.
+		if (bObjectiveExists && Now - EngageStartTime > 6.0f)
+		{
+			State = EBotState::Collect;
+			Enemy = nullptr;
+			LastSeenTime = Now - ChaseMemory; // don't fall into Chase
+			CurrentGoal = nullptr;            // re-pick (flag branch dominates)
+			ObjectiveFocusUntil = Now + 10.0f;
+		}
 	}
 	else if (State == EBotState::Engage && Now - LastSeenTime < ChaseMemory)
 	{
@@ -224,6 +327,15 @@ void AArenaBotController::Think()
 	{
 		State = EBotState::Collect;
 		Enemy = nullptr;
+	}
+
+	// TEMP diagnostics: state dump every ~5s per bot.
+	if (FMath::Fmod(Now, 5.0f) < 0.21f)
+	{
+		const FVector P = MyPawn->GetActorLocation();
+		UE_LOG(LogTemp, Verbose, TEXT("[BotDiag] %s state=%d pos=(%.0f,%.0f) goal=%s move=%d"),
+			*GetNameSafe(GetPlayerState<APlayerState>()), (int32)State, P.X, P.Y,
+			*GetNameSafe(CurrentGoal.Get()), (int32)GetMoveStatus());
 	}
 
 	switch (State)
@@ -249,7 +361,7 @@ void AArenaBotController::Think()
 			CurrentGoal = PickGoal();
 			if (CurrentGoal.IsValid())
 			{
-				MoveToActor(CurrentGoal.Get(), 30.0f);
+				MoveToGoal(CurrentGoal.Get());
 			}
 		}
 		break;

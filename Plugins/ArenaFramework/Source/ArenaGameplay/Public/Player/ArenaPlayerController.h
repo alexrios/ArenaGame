@@ -16,4 +16,8 @@ class ARENAGAMEPLAY_API AArenaPlayerController : public APlayerController
 
 public:
 	AArenaPlayerController(const FObjectInitializer& ObjectInitializer = FObjectInitializer::Get());
+
+	// Q3 EV_HIT: your shot landed - flash the hitmarker on this client.
+	UFUNCTION(Client, Unreliable)
+	void ClientHitConfirm();
 };

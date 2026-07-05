@@ -27,6 +27,7 @@ void AArenaPlayerState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Ou
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(AArenaPlayerState, Kills);
 	DOREPLIFETIME(AArenaPlayerState, Deaths);
+	DOREPLIFETIME(AArenaPlayerState, TeamId);
 }
 
 UAbilitySystemComponent* AArenaPlayerState::GetAbilitySystemComponent() const

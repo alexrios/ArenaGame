@@ -183,3 +183,11 @@ class ARENAGAMEPLAY_API UArenaID_Haste : public UArenaItemDefinition
 public:
 	UArenaID_Haste();
 };
+
+UCLASS()
+class ARENAGAMEPLAY_API UArenaID_Regen : public UArenaItemDefinition
+{
+	GENERATED_BODY()
+public:
+	UArenaID_Regen();
+};

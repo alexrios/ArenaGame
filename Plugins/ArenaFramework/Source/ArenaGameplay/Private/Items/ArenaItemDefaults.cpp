@@ -199,3 +199,14 @@ UArenaID_Haste::UArenaID_Haste()
 	bDelayedInitialSpawn = true;
 	BotBaseWeight = 2.0f;
 }
+
+UArenaID_Regen::UArenaID_Regen()
+{
+	DisplayName = NSLOCTEXT("Arena", "Regen", "Regeneration");
+	GrantedEffects.Add(UArenaGE_Regen::StaticClass());
+	RespawnSeconds = 120.0f;
+	PickupMesh = FSoftObjectPath(SphereMesh);
+	bGlobalAnnounce = true;
+	bDelayedInitialSpawn = true;
+	BotBaseWeight = 2.0f;
+}

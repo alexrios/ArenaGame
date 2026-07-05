@@ -20,6 +20,9 @@ public:
 
 	bool bShowScoreboard = false;
 
+	// Set by ClientHitConfirm; the hitmarker draws briefly after.
+	float LastHitConfirmTime = -100.0f;
+
 protected:
 	void DrawStatusCluster(const APawn* Pawn);
 	void DrawMatchInfo();

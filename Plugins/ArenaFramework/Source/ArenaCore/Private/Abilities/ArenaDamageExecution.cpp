@@ -4,8 +4,14 @@
 
 #include "AbilitySystemComponent.h"
 #include "ArenaGameplayTags.h"
+#include "ArenaTeamAgentInterface.h"
 #include "Attributes/ArenaCombatSet.h"
 #include "Attributes/ArenaHealthSet.h"
+
+// g_friendlyFire (Q3 default 0): teammates take no damage; knockback still applies.
+static TAutoConsoleVariable<bool> CVarArenaFriendlyFire(
+	TEXT("Arena.FriendlyFire"), false,
+	TEXT("Teammates damage each other in team modes."));
 
 namespace
 {
@@ -70,8 +76,23 @@ void UArenaDamageExecution::Execute_Implementation(
 
 	if (!bNoProtection)
 	{
-		// TODO(M6): team protection - zero damage between teammates when FF is off
-		// (knockback still applies; it is handled by the applier before this exec).
+		// Team protection: zero damage between teammates when FF is off. Knockback
+		// still applies - it is handled by the applier before this exec (Q3 order).
+		if (!bEnvironmental && !CVarArenaFriendlyFire.GetValueOnGameThread())
+		{
+			const UAbilitySystemComponent* SrcASC = ExecutionParams.GetSourceAbilitySystemComponent();
+			const UAbilitySystemComponent* TgtASC = ExecutionParams.GetTargetAbilitySystemComponent();
+			const IArenaTeamAgentInterface* SrcTeam =
+				SrcASC ? Cast<IArenaTeamAgentInterface>(SrcASC->GetOwnerActor()) : nullptr;
+			const IArenaTeamAgentInterface* TgtTeam =
+				TgtASC ? Cast<IArenaTeamAgentInterface>(TgtASC->GetOwnerActor()) : nullptr;
+			if (SrcTeam && TgtTeam && SrcASC != TgtASC &&
+				SrcTeam->GetArenaTeamId() != 255 &&
+				SrcTeam->GetArenaTeamId() == TgtTeam->GetArenaTeamId())
+			{
+				return;
+			}
+		}
 
 		// BattleSuit (g_combat.c:966-974).
 		if (EvaluateParams.TargetTags && EvaluateParams.TargetTags->HasTag(ArenaGameplayTags::State_Powerup_BattleSuit))

@@ -68,6 +68,9 @@ protected:
 	// Server: HealthSet ran out of health while this pawn was the avatar.
 	void HandleOutOfHealth(AActor* EffectInstigator, AActor* EffectCauser, const struct FGameplayEffectSpec& Spec);
 
+	// Server: damage landed on this pawn - hit-confirm the attacker.
+	void HandleDamageTaken(AActor* EffectInstigator, float Damage);
+
 	UFUNCTION()
 	void OnRep_Dead();
 
