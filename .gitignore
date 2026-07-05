@@ -24,3 +24,6 @@ Plugins/**/Intermediate/
 # Local platform files
 *.DS_Store
 Thumbs.db
+
+# Assets kept local only (not versioned)
+Content/
