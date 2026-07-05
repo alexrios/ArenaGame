@@ -350,8 +350,8 @@ Waves: **wave 1** (pipeline bring-up): aggressor, blitzkrieg3, czest1dm + oa_bas
   capture path — editor-world, not PIE — turned out much higher quality than the
   low-res PIE captures noted as a limitation earlier in this doc).
 
-- **C1-spike (in progress): sarge 3-part animated in viewer map — found and fixed a
-  real, previously-undetected bug affecting ALL 11 character models.** Built
+- **C1-spike done: sarge 3-part animated in viewer map — found and fixed three
+  real, previously-undetected bugs affecting ALL 11 character models.** Built
   `Tools/CreateSargeViewer.py` (a minimal scene: floor + backdrop + lit sky, an
   `ArenaCharacter` with `MD3BodyComponent->SetModel(PMD_Sarge)` called directly,
   bypassing PlayerState/GameMode) specifically to get a close, unobstructed visual
@@ -387,18 +387,69 @@ Waves: **wave 1** (pipeline bring-up): aggressor, blitzkrieg3, czest1dm + oa_bas
   a texture asset stored under the `grism` folder, the same pattern as angelyss/
   `hnt` documented earlier). Re-staged + re-imported all 11 models with the fix.
 
-  **Not yet resolved - flagged for follow-up, not silently dropped:** even with
-  materials now correct, a live PIE screenshot still shows no visible lower/upper
-  body (only the head and weapon meshes render), and `get_actor_bounds` on the
-  sarge actor in a running PIE session reported a wildly degenerate bounding box
-  (~10,000uu across in every axis, centered nowhere near the character) -
-  something in the component hierarchy has a bad transform once ticked, separate
-  from the material bug. This needs a dedicated investigation (prime suspects:
-  the tag-track-driven weapon attach or FP/TP weapon mesh components) before this
-  spike can be marked done. Confirmed NOT a regression from this fix specifically
-  (the material fix only changes which texture binds to a slot, not any
-  transform/attachment logic) - most likely a pre-existing issue Workstream A's
-  headless-only testing also couldn't have caught.
+  **C1-spike DONE - two more real bugs found and fixed, one lead ruled out as a
+  false alarm.** Followed up on the "still invisible after the material fix"
+  finding above by reading `UArenaMD3BodyComponent`'s tag-track application code
+  and dumping `PMD_Sarge`'s actual baked `tag_torso`/`tag_head`/`tag_weapon`
+  frame data live (translation magnitude + scale outlier scan across every
+  frame of all three tracks) - completely clean, zero outliers, scale exactly
+  matches the documented values (1.0 / 1.0 / 1.4128x). So the "~10,000uu
+  degenerate bounding box" was **not** a transform bug - `get_actor_bounds`
+  almost certainly includes the actor's `DrawFrustumComponent`/
+  `CameraProxyMeshComponent` debug gizmos, whose bounds span out to the camera's
+  far clip plane. Ruled out via first principles, no further chase needed.
+
+  While independently reproducing the original invisible-body screenshot in a
+  live PIE session (not just editor-world), hit an actual engine crash on
+  Play: `Assertion failed: Index == 1 [SkeletalRenderGPUSkin.cpp:336]` inside
+  `FMorphVertexBufferPool::GetReadingIndex()`. Root cause (confirmed by reading
+  the engine source, `SkinnedMeshComponent.cpp:1514`): `USkeletalMeshComponent`
+  defaults to only refreshing bone/morph GPU buffers when `bRecentlyRendered`
+  (a perf throttle) - but our C++ (`ApplyMorphs`) unconditionally calls
+  `ClearMorphTargets()`/`SetMorphTarget()` every tick regardless of that gate,
+  since MD3 bodies have no AnimBP driving them. The moment a `MD3Lower`/
+  `MD3Upper` component goes even one frame without being "recently rendered"
+  (guaranteed at spawn), the GPU-side double-buffered morph vertex buffer
+  desyncs from the CPU-side weight changes and the render thread asserts.
+  Fixed: `VisibilityBasedAnimTickOption = AlwaysTickPoseAndRefreshBones` on
+  both components in `UArenaMD3BodyComponent`'s constructor - the standard fix
+  for custom (non-AnimBP) skeletal mesh driving. This is a genuinely severe,
+  previously-undetected bug: headless `-nullrhi` regression testing can never
+  hit a render-thread assert (nothing renders), so it was silently present in
+  every prior milestone's "green" regression run.
+
+  Separately, the interactive editor surfaced its own warning while testing:
+  `M_OA_Untextured` material "não tinha o sinalizador de uso SkeletalMesh" (missing
+  the SkeletalMesh usage flag) - "recurso não for salvo novamente... não seja
+  renderizado corretamente quando executado fora do editor" (if not re-saved,
+  won't render correctly outside the editor). Root cause: materials created
+  headless via `tools.create_asset(..., unreal.Material, ...)` never go through
+  the editor's interactive auto-usage-flag-detect-and-resave prompt (that
+  mechanism is UI-only) - so a material assigned to a `SkeletalMeshComponent`
+  compiles its missing permutation on-demand in the editor (looks fine) but
+  has no such permutation in PIE/packaged builds (breaks silently). Same root
+  cause as the B1-spike's Interchange auto-scale and C1's own missing-material-
+  index bug above: **headless scripting keeps finding gaps that only the
+  editor's interactive conveniences used to paper over.** Fixed by explicitly
+  setting `used_with_static_mesh`/`used_with_skeletal_mesh` on every material
+  `ImportOAAssets.py` creates (`material_for`/`additive_material_for`/fallback)
+  and `used_with_static_mesh` on `ImportOAMaps.py`'s shared masters (map
+  materials are static-mesh-only, but the same headless-creation gap applies -
+  fixed proactively before it could bite B2).
+
+  Re-imported all 11 character models + aggressor with both fixes, rebuilt
+  the plugin, and verified live: two full non-Simulate PIE sessions (matching
+  the project's default 2-client Play setting) both survived without
+  crashing, and cropped/zoomed screenshots of each client's actual first-person
+  view (not the stale background editor viewport, which is a separate,
+  harmless artifact of camera repositioning during testing) show a correctly
+  textured, normally-proportioned machinegun and functioning HUD - not the
+  giant warped geometry that prompted this whole investigation (a user-shared
+  screenshot, `clipping.png`, of an unrelated PIE session hitting the same
+  underlying crash/rendering gap). Followed up with a headless FFA bot-match
+  regression (`DM_Crossfire?game=ffa?fraglimit=5?warmup=0?bots=3 -game -nullrhi`)
+  to confirm no gameplay-logic regression: clean `MATCH OVER - winner: Major
+  (bot) (5)` with normal frag trades and a trigger_hurt suicide.
 
 ## Key risks & fallbacks
 

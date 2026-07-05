@@ -19,11 +19,21 @@ UArenaMD3BodyComponent::UArenaMD3BodyComponent()
 	LowerComp->SetupAttachment(this);
 	LowerComp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	LowerComp->SetCastShadow(true);
+	// We drive morph weights straight from C++ every tick (no AnimBP), bypassing
+	// the pose-refresh path UE's "only tick when rendered" throttling assumes.
+	// Left at the default (OnlyTickPoseWhenRendered), a component that goes even
+	// one frame without being counted "recently rendered" (guaranteed at spawn,
+	// and easy to hit from camera-frustum edge cases) desyncs the GPU morph
+	// target double-buffer from our per-tick ClearMorphTargets/SetMorphTarget
+	// calls, crashing the render thread (SkeletalRenderGPUSkin.cpp:336,
+	// "Assertion failed: Index == 1" in FMorphVertexBufferPool::GetReadingIndex).
+	LowerComp->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
 
 	UpperComp = CreateDefaultSubobject<USkeletalMeshComponent>(TEXT("MD3Upper"));
 	UpperComp->SetupAttachment(LowerComp);
 	UpperComp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	UpperComp->SetCastShadow(true);
+	UpperComp->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
 
 	HeadComp = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("MD3Head"));
 	HeadComp->SetupAttachment(UpperComp);

@@ -87,6 +87,14 @@ def material_for(tex_file):
                 eal.delete_asset(p)
             fallback_mat = tools.create_asset('M_OA_Untextured', f'{ROOT}/Materials',
                                               unreal.Material, unreal.MaterialFactoryNew())
+            # Materials created headless never go through the editor's
+            # auto-usage-flag-detect-and-resave prompt (that's an interactive-only
+            # nicety), and this fallback is assigned to both static AND skeletal
+            # meshes - without this explicit set, skeletal usage renders fine in
+            # the editor (which compiles missing permutations on demand) but is
+            # invisible/broken in PIE and packaged builds (no on-demand compile).
+            fallback_mat.set_editor_property('used_with_static_mesh', True)
+            fallback_mat.set_editor_property('used_with_skeletal_mesh', True)
             eal.save_loaded_asset(fallback_mat)
         return fallback_mat
     if tex_file in mat_assets:
@@ -103,6 +111,10 @@ def material_for(tex_file):
     node = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSample, -300, 0)
     node.texture = tex
     mel.connect_material_property(node, 'RGB', unreal.MaterialProperty.MP_BASE_COLOR)
+    # See M_OA_Untextured comment above - this is shared between static meshes
+    # (weapons/pickups) and skeletal player parts, needs both flags explicit.
+    mat.set_editor_property('used_with_static_mesh', True)
+    mat.set_editor_property('used_with_skeletal_mesh', True)
     mel.recompile_material(mat)
     eal.save_loaded_asset(mat)
     mat_assets[tex_file] = mat
@@ -128,6 +140,7 @@ def additive_material_for(tex_file):
     node = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSample, -300, 0)
     node.texture = tex
     mel.connect_material_property(node, 'RGB', unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    mat.set_editor_property('used_with_static_mesh', True)  # see M_OA_Untextured comment above
     mel.recompile_material(mat)
     eal.save_loaded_asset(mat)
     additive_mat_assets[tex_file] = mat

@@ -76,6 +76,12 @@ def build_master(name, blend_mode):
     mat.set_editor_property('shading_model', unreal.MaterialShadingModel.MSM_UNLIT)
     mat.set_editor_property('blend_mode', blend_mode)
     mat.set_editor_property('two_sided', True)
+    # Headless-created materials never go through the editor's interactive
+    # auto-usage-flag-detect-and-resave prompt - without this, the material
+    # compiles fine in the editor (missing permutations get compiled on
+    # demand) but is invisible/broken in PIE and packaged builds. Same class
+    # of bug found and fixed in ImportOAAssets.py's character materials.
+    mat.set_editor_property('used_with_static_mesh', True)
 
     tex_param = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSampleParameter2D, -600, -100)
     tex_param.set_editor_property('parameter_name', 'Diffuse')
