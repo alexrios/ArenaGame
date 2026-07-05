@@ -313,6 +313,25 @@ void AArenaCharacter::HandleDamageTaken(AActor* EffectInstigator, float Damage)
 			AttackerPC->ClientHitConfirm();
 		}
 	}
+
+	// Pain vocal, tiered by health remaining - suppressed once bDead (the
+	// killing blow's OnDamageTaken can fire before OnOutOfHealth flips it,
+	// but MD3BodyComponent::NotifyPain has its own bDead guard too).
+	if (!bDead)
+	{
+		if (const AArenaPlayerState* ArenaPS = GetPlayerState<AArenaPlayerState>())
+		{
+			const UArenaHealthSet* HealthSet = ArenaPS->GetHealthSet();
+			const float MaxHealth = HealthSet->GetMaxHealth();
+			const float Fraction = MaxHealth > 0.0f ? HealthSet->GetHealth() / MaxHealth : 1.0f;
+			MulticastNotifyPain(Fraction);
+		}
+	}
+}
+
+void AArenaCharacter::MulticastNotifyPain_Implementation(float HealthFraction)
+{
+	MD3BodyComponent->NotifyPain(HealthFraction);
 }
 
 void AArenaCharacter::OnRep_Dead()

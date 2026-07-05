@@ -81,6 +81,12 @@ protected:
 	// Server: damage landed on this pawn - hit-confirm the attacker.
 	void HandleDamageTaken(AActor* EffectInstigator, float Damage);
 
+	// Q3 EV_PAIN: pain vocal is audible to everyone nearby, not just the
+	// victim, so it needs a real multicast (unlike hit-confirm, which is the
+	// attacker's own client only).
+	UFUNCTION(NetMulticast, Unreliable)
+	void MulticastNotifyPain(float HealthFraction);
+
 	UFUNCTION()
 	void OnRep_Dead();
 

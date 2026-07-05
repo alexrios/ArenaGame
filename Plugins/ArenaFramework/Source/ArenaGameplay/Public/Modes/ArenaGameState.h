@@ -73,5 +73,12 @@ public:
 	// Client-local (fed by the multicast on every machine).
 	TArray<FArenaKillFeedEntry> KillFeed;
 
+	// Broadcast announcer VO to every client, e.g. Cue="Excellent" plays
+	// /Game/Arena/OA/Sounds/Announcer/S_VO_Excellent. Reliable: unlike the
+	// kill feed (which just adds a line to a log players can live without),
+	// a dropped "FIGHT!" is a much more noticeable gap.
+	UFUNCTION(NetMulticast, Reliable)
+	void MulticastPlayAnnouncer(FName Cue);
+
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 };

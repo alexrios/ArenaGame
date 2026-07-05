@@ -569,6 +569,66 @@ Waves: **wave 1** (pipeline bring-up): aggressor, blitzkrieg3, czest1dm + oa_bas
   environmental hazard for future sessions that run this many headless
   processes back to back.
 
+- **A1 done: announcer, footsteps, music, pain/death voices.** All the OA sound
+  content this needed was already staged from Workstream A (`Sounds/Announcer`,
+  `Sounds/Footsteps`, `Sounds/Voices/<Model>/`, sibling `Music/` folder) - this
+  workstream is pure wiring, no new import pipeline.
+
+  **Footsteps**: `UArenaMD3BodyComponent::PlayFootstep()` (previously an empty
+  stub called at the walk-cycle half-boundary) now resolves
+  `ModelData->FootstepClass` to `/Game/Arena/OA/Sounds/Footsteps/S_Step_<Class><1-4>`
+  and plays a random variant at the character's location.
+
+  **Pain/death voices**: death is wired into the existing `NotifyDeath()` (picks
+  `S_Voice_<Model>_death<1-3>` matching the same `DeathVariant` the animation
+  already uses, skipped for gibbed corpses); pain is new (`NotifyPain(HealthFraction)`,
+  tiered 100/75/50/25 matching Q3's convention, 0.6s cooldown so rapid machine-gun
+  hits don't spam it) - triggered via a new `AArenaCharacter::MulticastNotifyPain`
+  (pain is audible to everyone nearby in Q3, not just the victim, so it needs a
+  real multicast unlike hit-confirm which is attacker-only).
+
+  **Announcer**: new `AArenaGameState::MulticastPlayAnnouncer(FName Cue)`
+  (broadcasts to every client - Fight at warmup-end, Excellent/Humiliation
+  reusing the exact frag-streak detection the kill-feed text already had, no
+  new logic needed) and `AArenaPlayerController::ClientPlayAnnouncer(FName Cue)`
+  (per-client only - YouWin/YouLose, since every player hears a different line
+  at match end; iterates controllers in `EndArenaMatchByName`, casts to
+  `AArenaPlayerController` so bots - which use a separate `AArenaBotController`
+  - are automatically skipped).
+
+  **Music**: `AArenaPlayerController::BeginPlay()` (client-only, once per
+  session - not `AcknowledgePossession`, which re-fires on every respawin)
+  picks a random OA track and plays it locally via `SpawnSound2D` (once per
+  session, not `AcknowledgePossession`, which re-fires on every respawn),
+  rebinding itself to `OnAudioFinished` so the playlist loops for the whole
+  match instead of going silent after one track; purely local ambiance, no
+  server authority needed, naturally stops when the level travels to restart.
+
+  One real bug caught before it shipped: `footstep_class` had been hardcoded
+  to the literal `"boot"` for every model since Workstream A (`stage_oa_assets.py`
+  never actually read the field). `animation.cfg` has its own `footsteps <class>`
+  directive with real per-model variety (gargoyle=flesh, smarine=mech, most
+  others=boot, several including sarge omit it entirely) - added `footsteps`
+  parsing to `md3_lib.parse_animation_cfg()` and wired it through instead of the
+  hardcoded value.
+
+  Also caught (and fixed) while cross-checking the voice paths my C++ constructs
+  against the real files on disk before trusting them: I'd assumed voice files
+  were bare `death1`/`pain100_1` etc. under `Voices/<Model>/`, but the real
+  convention is `S_Voice_<Model>_death1`/`S_Voice_<Model>_pain100_1` - would have
+  silently played nothing (graceful `TryLoad()` failure, no crash, no error) had
+  a real filesystem check not caught it before commit.
+
+  Verified: rebuilt clean; re-staged + re-imported all 11 character models
+  (confirms real per-model footstep variety - `gargoyle: flesh`, `smarine: mech`,
+  rest `boot` - matches `animation.cfg` exactly); a filesystem script confirmed
+  every path my code constructs (all 11 models × death1-3 + pain100/75/50/25,
+  all 3 footstep classes × 4 variants, all 5 announcer cues) resolves to a real
+  `.uasset`; a headless bot-match regression completed multiple full matches
+  with no crash; live in PIE, confirmed the local player's `AudioComponent`
+  actually has a real OA track (`M_OA13`) assigned and playing at the expected
+  0.5 volume multiplier.
+
 ## Key risks & fallbacks
 
 - **Interchange glTF behavior in 5.8** (morphs on skinned glTF; UV1/COLOR_0 on GLB) — both probes run before any volume work; character fallback = CPU-lerp component (only the glTF writer is discarded); map fallback = in-editor `StaticMeshDescription` mesh building.

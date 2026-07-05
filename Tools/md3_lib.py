@@ -128,15 +128,21 @@ def read_md3_frame0(path):
 
 
 def parse_animation_cfg(path):
-    """Returns {'sex': 'm'|'f'|'n', 'anims': {name: {'first','num','looping','fps'}}}.
+    """Returns {'sex': 'm'|'f'|'n', 'footsteps': str, 'anims': {name: {'first','num','looping','fps'}}}.
 
     Applies the Q3 legs frame-offset quirk: animation.cfg numbers LEGS_* frames
     as if lower.md3 and upper.md3 shared one frame space (torso frames first),
     but lower.md3's own frame 0 is LEGS_WALKCR's first frame. skip =
     raw LEGS_WALKCR.first - raw TORSO_GESTURE.first is subtracted from every
     LEGS_* row so 'first' indexes directly into lower.md3 (verified: sarge skip=63).
+
+    'footsteps' is the model's own `footsteps <class>` directive (verified varies
+    per model: gargoyle=flesh, smarine=mech, most others=boot) - not every
+    animation.cfg has one (sarge/kyonshi/liz/sorceress don't), defaults to
+    'boot' when absent, matching Q3's own bg_public.c FOOTSTEP_NORMAL default.
     """
     sex = 'm'
+    footsteps = 'boot'
     rows = []
     for raw in open(path, errors='ignore'):
         line = raw.split('//')[0].strip()
@@ -145,6 +151,9 @@ def parse_animation_cfg(path):
         toks = line.split()
         if toks[0].lower() == 'sex' and len(toks) >= 2:
             sex = toks[1].lower()
+            continue
+        if toks[0].lower() == 'footsteps' and len(toks) >= 2:
+            footsteps = toks[1].lower()
             continue
         if len(toks) >= 4:
             try:
@@ -164,7 +173,7 @@ def parse_animation_cfg(path):
         for n in LEGS_NAMES:
             anims[n]['first'] -= skip
 
-    return {'sex': sex, 'anims': anims}
+    return {'sex': sex, 'footsteps': footsteps, 'anims': anims}
 
 
 def parse_skin(path):

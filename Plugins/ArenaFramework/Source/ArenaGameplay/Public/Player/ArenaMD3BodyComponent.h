@@ -119,6 +119,11 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Arena|MD3")
 	void NotifyDeath(uint8 DeathVariant, bool bGibbed);
 
+	// Q3 EV_PAIN: plays a pain vocal tiered by current health fraction
+	// (100/75/50/25), throttled so rapid-fire damage doesn't spam it.
+	UFUNCTION(BlueprintCallable, Category = "Arena|MD3")
+	void NotifyPain(float HealthFraction);
+
 	// OwnerNoSee toggle on all three parts (view-model convention: you don't
 	// see your own body in first person; death flips this off - Q3 death cam).
 	UFUNCTION(BlueprintCallable, Category = "Arena|MD3")
@@ -173,6 +178,11 @@ protected:
 	int32 TeamId = -1;
 	bool bDead = false;
 	bool bFirstPersonHidden = false;
+
+	// Pain-vocal spam guard (Q3-style: rapid machine-gun hits shouldn't
+	// retrigger a new pain sound every tick).
+	float LastPainSoundTime = -100.0f;
+	static constexpr float PainSoundCooldownSeconds = 0.6f;
 
 	EArenaMD3LegsState LegsState = EArenaMD3LegsState::Idle;
 

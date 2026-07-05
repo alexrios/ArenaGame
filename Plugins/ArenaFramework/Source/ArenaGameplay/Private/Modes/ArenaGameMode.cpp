@@ -117,6 +117,7 @@ void AArenaGameMode::EndWarmup()
 	GS->bWarmup = false;
 	GS->MatchStartServerTime = GS->GetServerWorldTimeSeconds(); // clock starts now
 	GS->MulticastKillFeed(FString(), TEXT("FIGHT!"), FGameplayTag(), true);
+	GS->MulticastPlayAnnouncer(TEXT("Fight"));
 	UE_LOG(LogTemp, Log, TEXT("[Arena] warmup over - FIGHT"));
 }
 
@@ -181,12 +182,14 @@ void AArenaGameMode::PlayerKilled(AController* VictimController, AActor* Killer,
 				GS->MulticastKillFeed(FString(),
 					FString::Printf(TEXT("%s: EXCELLENT!"), *KillerPS->GetPlayerName()),
 					FGameplayTag(), true);
+				GS->MulticastPlayAnnouncer(TEXT("Excellent"));
 			}
 			if (ModTag == ArenaGameplayTags::Mod_Gauntlet)
 			{
 				GS->MulticastKillFeed(FString(),
 					FString::Printf(TEXT("%s: HUMILIATION!"), *KillerPS->GetPlayerName()),
 					FGameplayTag(), true);
+				GS->MulticastPlayAnnouncer(TEXT("Humiliation"));
 			}
 			KillerPS->LastKillTime = Now;
 		}
@@ -304,6 +307,18 @@ void AArenaGameMode::EndArenaMatchByName(const FString& WinnerName, int32 Winner
 		GS->WinnerName = WinnerName;
 	}
 	UE_LOG(LogTemp, Log, TEXT("[Arena] MATCH OVER - winner: %s (%d)"), *WinnerName, WinnerScore);
+
+	// YouWin/YouLose is per-client (unlike Fight/Excellent, everyone hears a
+	// different line) - real players only, bots have no AArenaPlayerController.
+	for (FConstControllerIterator It = GetWorld()->GetControllerIterator(); It; ++It)
+	{
+		AArenaPlayerController* PC = Cast<AArenaPlayerController>(It->Get());
+		const AArenaPlayerState* PS = PC ? PC->GetPlayerState<AArenaPlayerState>() : nullptr;
+		if (PS)
+		{
+			PC->ClientPlayAnnouncer(PS->GetPlayerName() == WinnerName ? TEXT("YouWin") : TEXT("YouLose"));
+		}
+	}
 
 	GetWorldTimerManager().ClearTimer(WinCheckTimerHandle);
 	EndMatch(); // -> WaitingPostMatch, replicated via GameState

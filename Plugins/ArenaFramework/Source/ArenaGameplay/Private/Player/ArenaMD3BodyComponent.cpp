@@ -8,7 +8,26 @@
 #include "Engine/StaticMesh.h"
 #include "Animation/MorphTarget.h"
 #include "GameFramework/Character.h"
+#include "Kismet/GameplayStatics.h"
 #include "Movement/ArenaCharacterMovementComponent.h"
+#include "Sound/SoundBase.h"
+
+namespace
+{
+	// OA voice/footstep files use a capitalized model/class key
+	// ("Sarge", "Boot") while ModelData/FootstepClass store it lowercase -
+	// same capitalize-first-letter convention as
+	// UArenaPlayerModelData::LoadForModel.
+	FString CapitalizeFirst(FName Key)
+	{
+		FString Str = Key.ToString();
+		if (!Str.IsEmpty())
+		{
+			Str[0] = FChar::ToUpper(Str[0]);
+		}
+		return Str;
+	}
+}
 
 UArenaMD3BodyComponent::UArenaMD3BodyComponent()
 {
@@ -147,6 +166,20 @@ void UArenaMD3BodyComponent::NotifyDeath(uint8 DeathVariant, bool bGibbed)
 	LegsSeq.SetAnim(DeathAnim);
 	TorsoSeq.SetAnim(DeathAnim);
 
+	// Gibbed corpses vanish immediately (P2 gib meshes) - no lingering death
+	// vocal for a body that's no longer there.
+	if (!bGibbed)
+	{
+		const FString Model = CapitalizeFirst(ModelData->ModelName);
+		const int32 Variant = (DeathVariant % 3) + 1;
+		const FString Path = FString::Printf(TEXT("/Game/Arena/OA/Sounds/Voices/%s/S_Voice_%s_death%d.S_Voice_%s_death%d"),
+			*Model, *Model, Variant, *Model, Variant);
+		if (USoundBase* Sound = Cast<USoundBase>(FSoftObjectPath(Path).TryLoad()))
+		{
+			UGameplayStatics::PlaySoundAtLocation(this, Sound, GetOwner()->GetActorLocation());
+		}
+	}
+
 	if (bGibbed)
 	{
 		// P2 spawns real gib meshes; for now just hide the body outright.
@@ -264,7 +297,44 @@ void UArenaMD3BodyComponent::ApplyTagTransform(USceneComponent* Child, const FAr
 
 void UArenaMD3BodyComponent::PlayFootstep()
 {
-	// A1 wires real footstep audio (per-model FootstepClass -> sound) here.
+	if (!ModelData || ModelData->FootstepClass.IsNone())
+	{
+		return;
+	}
+	const FString FootstepClass = CapitalizeFirst(ModelData->FootstepClass);
+	const int32 Variant = FMath::RandRange(1, 4);
+	const FString Path = FString::Printf(TEXT("/Game/Arena/OA/Sounds/Footsteps/S_Step_%s%d.S_Step_%s%d"),
+		*FootstepClass, Variant, *FootstepClass, Variant);
+	if (USoundBase* Sound = Cast<USoundBase>(FSoftObjectPath(Path).TryLoad()))
+	{
+		UGameplayStatics::PlaySoundAtLocation(this, Sound, GetOwner()->GetActorLocation());
+	}
+}
+
+void UArenaMD3BodyComponent::NotifyPain(float HealthFraction)
+{
+	if (!ModelData || bDead)
+	{
+		return;
+	}
+	const float Now = GetWorld()->GetTimeSeconds();
+	if (Now - LastPainSoundTime < PainSoundCooldownSeconds)
+	{
+		return;
+	}
+	LastPainSoundTime = Now;
+
+	const TCHAR* Tier = HealthFraction > 0.75f ? TEXT("100")
+		: HealthFraction > 0.5f ? TEXT("75")
+		: HealthFraction > 0.25f ? TEXT("50")
+		: TEXT("25");
+	const FString Model = CapitalizeFirst(ModelData->ModelName);
+	const FString Path = FString::Printf(TEXT("/Game/Arena/OA/Sounds/Voices/%s/S_Voice_%s_pain%s_1.S_Voice_%s_pain%s_1"),
+		*Model, *Model, Tier, *Model, Tier);
+	if (USoundBase* Sound = Cast<USoundBase>(FSoftObjectPath(Path).TryLoad()))
+	{
+		UGameplayStatics::PlaySoundAtLocation(this, Sound, GetOwner()->GetActorLocation());
+	}
 }
 
 void UArenaMD3BodyComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)

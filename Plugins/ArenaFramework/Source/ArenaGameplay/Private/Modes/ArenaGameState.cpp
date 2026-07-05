@@ -2,7 +2,9 @@
 
 #include "Modes/ArenaGameState.h"
 
+#include "Kismet/GameplayStatics.h"
 #include "Net/UnrealNetwork.h"
+#include "Sound/SoundBase.h"
 
 AArenaGameState::AArenaGameState(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer)
@@ -43,5 +45,15 @@ void AArenaGameState::MulticastKillFeed_Implementation(
 	if (KillFeed.Num() > 16)
 	{
 		KillFeed.RemoveAt(0, KillFeed.Num() - 16);
+	}
+}
+
+void AArenaGameState::MulticastPlayAnnouncer_Implementation(FName Cue)
+{
+	const FString CueStr = Cue.ToString();
+	const FString Path = FString::Printf(TEXT("/Game/Arena/OA/Sounds/Announcer/S_VO_%s.S_VO_%s"), *CueStr, *CueStr);
+	if (USoundBase* Sound = Cast<USoundBase>(FSoftObjectPath(Path).TryLoad()))
+	{
+		UGameplayStatics::PlaySound2D(this, Sound);
 	}
 }

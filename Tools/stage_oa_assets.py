@@ -591,7 +591,7 @@ def stage_players(manifest, copied_tex):
         manifest['players'].append({
             'model': model,
             'sex': cfg['sex'],
-            'footstep_class': 'boot',
+            'footstep_class': cfg['footsteps'],
             'lower_gltf': os.path.abspath(lower_gltf),
             'upper_gltf': os.path.abspath(upper_gltf),
             'head_obj': os.path.abspath(head_obj),
