@@ -501,6 +501,74 @@ Waves: **wave 1** (pipeline bring-up): aggressor, blitzkrieg3, czest1dm + oa_bas
   works anyway - UE's automatic runtime nav generation on `BeginPlay` is
   sufficient, no extra Python call needed.
 
+- **B3/C3 done: batch-imported all 72 extracted maps (all 11 character models
+  were already fully imported by Workstream A).** Added an `all` keyword to
+  `stage_oa_maps.py` (globs every `.bsp` under `Saved/OpenArena/assets/maps/`)
+  and per-map exception resilience to both the staging script and
+  `ImportOAMaps.py`'s batch loop - ~70 varied third-party maps WILL include
+  outliers, and one map's bug must not abort the whole batch. Result:
+  **72/72 staged, 72/72 imported**, zero hard failures.
+
+  Two real bugs found and fixed while scaling past a single map:
+  1. **Duplicate glTF material names re-triggered the B1-spike's exact
+     Interchange-merging bug.** Untextured ("notex") primitives all shared
+     the same dummy material name (`{bucket}_notex`, no index) - fine when a
+     map has at most one, but `oa_koth1`/`oa_koth2` have several, so
+     Interchange deduplicated by name and re-merged sections the per-primitive
+     material trick was meant to keep separate (`primitive count mismatch
+     (manifest=67 mesh=66)`). Fixed by including the primitive index in the
+     material name unconditionally, not just bucket+texture.
+  2. **CTF flags and team-tagged spawns were never wired up at all** - a
+     much bigger gap than expected. Auditing a real CTF map's entity list
+     (`ctf_gate1`) surfaced `team_CTF_redflag`/`blueflag` (the actual flags -
+     without them CTF is non-functional on every imported map),
+     `team_CTF_redspawn`/`bluespawn`/`redplayer`/`blueplayer` (team-specific
+     spawns, silently falling back to shared FFA-style spawns), plus a much
+     longer tail of Q3/Team-Arena entities (`team_CTF_neutralflag`,
+     obelisks for Overload mode, `item_enviro`/`invis`/`doubler`/`guard`,
+     `func_button`/`func_door`, `target_location`). Fixed the two
+     CTF-essential ones: `team_CTF_redflag`/`blueflag` -> `ArenaFlag` (team_id
+     0/1, matching `CreateCTFArena.py`'s hand-built pattern exactly), and the
+     four team-spawn classnames -> `PlayerStart` tagged `"Team0"`/`"Team1"`
+     (read by `AArenaCTFGameMode::ChoosePlayerStart_Implementation`, same
+     convention already used by the hand-built map). The rest are logged as
+     explicitly unsupported (same "recognized but not spawned, not silently
+     dropped" policy as `target_speaker`/`domination_point`) - Overload mode,
+     Team Arena powerups, and interactive doors/buttons are out of this
+     project's scope (FFA/TDM/Duel/CTF only).
+
+  Also fixed the classname-agnostic teleporter-destination matching from B2
+  in the same batch pass: Q3's target/targetname link has no classname
+  requirement, and several stock/community maps point `trigger_teleport` at
+  a generic `info_notnull`/`target_position` rather than
+  `misc_teleporter_dest` (8 maps had unmatched teleporters before this;
+  0 after - see B2's entry above, fixed as part of this same pass since the
+  full batch is what surfaced the pattern across enough maps to notice it).
+
+  Verification: re-ran the full 72-map batch after each fix (72/72 clean both
+  times, zero "primitive count mismatch" warnings, zero "no matching
+  destination" warnings). Confirmed live: `find_actors` on the reimported
+  aggressor level matches the manifest's item/teleporter counts exactly;
+  `ctf_gate1`'s flag/player-start counts (`flags=4 player_starts=44/44`)
+  match its entity list exactly. Ran headless bot-match regressions on three
+  more maps beyond aggressor (`oa_dm1` FFA, `ctf_gate1` CTF twice): all
+  produced normal frag trades including weapon variety, confirming pickups
+  and nav work broadly, not just on the one map every earlier spike used.
+
+  One honest caveat: mid-verification, a live CTF match appeared to hang for
+  several minutes with zero log progress after `bots=4`, `bots=0` showed the
+  exact same symptom, and `ArenaFlag`'s C++ (tick disabled, no loops,
+  simple synchronous asset load in `BeginPlay`) has no plausible code path
+  that could cause it. Root cause: `LogDerivedDataCache: ... Scanned 40590
+  files in 42147 folders` - this session ran an unusually large number of
+  heavy sequential `UnrealEditor-Cmd.exe` launches (dozens, across every
+  workstream), and the resulting DDC/disk contention was slow enough to
+  stall a synchronous flag-mesh load. A clean re-run once the system settled
+  showed normal frag pacing again (first frag at ~8s, matching every other
+  map's baseline) - not a code defect, but worth remembering as an
+  environmental hazard for future sessions that run this many headless
+  processes back to back.
+
 ## Key risks & fallbacks
 
 - **Interchange glTF behavior in 5.8** (morphs on skinned glTF; UV1/COLOR_0 on GLB) — both probes run before any volume work; character fallback = CPU-lerp component (only the glTF writer is discarded); map fallback = in-editor `StaticMeshDescription` mesh building.

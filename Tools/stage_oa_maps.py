@@ -2,11 +2,13 @@
 atlas + COLOR_0 vertex light), Collision.glb (brush windings), Sky.glb,
 Lightmap.tga (atlas), and a resolved-entities manifest.
 
-Usage: python Tools/stage_oa_maps.py <mapname> [<mapname>...]
-(mapname = bsp filename without extension, e.g. aggressor)
+Usage: python Tools/stage_oa_maps.py <mapname> [<mapname>...] | all
+(mapname = bsp filename without extension, e.g. aggressor; "all" stages
+every .bsp under Saved/OpenArena/assets/maps/)
 
 Then run Tools/ImportOAMaps.py inside UnrealEditor-Cmd.
 """
+import glob
 import json
 import math
 import os
@@ -469,14 +471,20 @@ def stage_map(map_name):
         lm_acc = world_glb.add_vec2f(lm_uvs, TARGET_ARRAY_BUFFER)
         col_acc = world_glb.add_color_ubyte(colors, TARGET_ARRAY_BUFFER)
         idx_acc = world_glb.add_indices(data['tris'])
-        slot_name = f'{bucket}_{os.path.basename(tex_path) if tex_path else "notex"}'
         # A distinct (dummy) glTF material per primitive - without this,
         # Interchange sees every primitive as using the same implicit default
         # material and MERGES them all into a single mesh section, collapsing
         # 23 primitives with 23 different textures into one material slot.
         # The material's own content doesn't matter (ImportOAMaps.py replaces
-        # it immediately after import); only its per-primitive distinctness does.
+        # it immediately after import); only its per-primitive distinctness
+        # does - the index MUST be in the name too, not just bucket+texture,
+        # since two different untextured ("notex") primitives would otherwise
+        # generate identically-named materials, which Interchange deduplicates
+        # by name at import time - re-merging exactly the sections this dummy
+        # material was meant to keep separate (caught on oa_koth1/oa_koth2's
+        # batch import: "primitive count mismatch (manifest=67 mesh=66)").
         material_idx = len(primitives)
+        slot_name = f'{bucket}_{os.path.basename(tex_path) if tex_path else "notex"}_{material_idx}'
         primitives.append({
             'attributes': {'POSITION': pos_acc, 'NORMAL': nrm_acc, 'TEXCOORD_0': uv_acc,
                             'TEXCOORD_1': lm_acc, 'COLOR_0': col_acc},
@@ -581,17 +589,33 @@ def stage_map(map_name):
 
 def main():
     if len(sys.argv) < 2:
-        print('usage: python stage_oa_maps.py <mapname> [<mapname>...]', file=sys.stderr)
+        print('usage: python stage_oa_maps.py <mapname> [<mapname>...] | all', file=sys.stderr)
         sys.exit(1)
+    if sys.argv[1:] == ['all']:
+        map_names = sorted(os.path.splitext(os.path.basename(p))[0]
+                            for p in glob.glob(os.path.join(ASSETS, 'maps', '*.bsp')))
+    else:
+        map_names = sys.argv[1:]
     os.makedirs(STAGING, exist_ok=True)
     manifest = {'maps': {}}
-    for map_name in sys.argv[1:]:
-        entry = stage_map(map_name)
+    failed = []
+    for map_name in map_names:
+        try:
+            entry = stage_map(map_name)
+        except Exception as ex:
+            # A batch of ~70 varied third-party maps WILL include outliers
+            # (unusual brush/patch data, missing textures) - one map's bug
+            # must not blow up the whole batch. Logged, not silently skipped.
+            print(f'FAILED staging {map_name}: {ex}', file=sys.stderr)
+            failed.append(map_name)
+            continue
         if entry:
             manifest['maps'][map_name] = entry
     with open(os.path.join(STAGING, 'manifest_maps.json'), 'w') as f:
         json.dump(manifest, f, indent=1)
-    print(f'\nStaged {len(manifest["maps"])} map(s) -> {os.path.abspath(STAGING)}')
+    print(f'\nStaged {len(manifest["maps"])}/{len(map_names)} map(s) -> {os.path.abspath(STAGING)}')
+    if failed:
+        print(f'FAILED ({len(failed)}): {", ".join(failed)}')
 
 
 if __name__ == '__main__':

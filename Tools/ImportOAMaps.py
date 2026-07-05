@@ -45,10 +45,25 @@ ITEM_CLASS_BY_ENTITY = {
 }
 
 # Q3 entity classnames that are recognized but deliberately NOT spawned -
-# unimplemented game-mode features (no Domination game mode exists; no
-# ambient-sound-emitter actor exists yet), logged so gaps stay visible rather
+# unimplemented game-mode features (no Domination/Overload game mode exists;
+# no ambient-sound-emitter, interactive door/button, or Team Arena powerup
+# [enviro/invis/doubler/guard] actor exists yet; target_location is cosmetic
+# HUD location-name text, not gameplay), logged so gaps stay visible rather
 # than silently vanishing (same policy as the map-bounds safety net notes).
-UNSUPPORTED_ENTITY_CLASSES = {'target_speaker', 'domination_point'}
+UNSUPPORTED_ENTITY_CLASSES = {
+    'target_speaker', 'domination_point', 'target_location',
+    'team_redobelisk', 'team_blueobelisk', 'team_neutralobelisk',
+    'team_CTF_neutralflag', 'func_button', 'func_door',
+    'item_enviro', 'item_invis', 'item_doubler', 'item_guard',
+}
+
+# Team-specific spawn classnames -> PlayerStart tag (read by
+# ArenaTeamGameMode/ArenaCTFGameMode's spawn-point filtering, same convention
+# CreateCTFArena.py already uses by hand: RedStart tags=["Team0"]).
+TEAM_SPAWN_TAG = {
+    'team_CTF_redspawn': 'Team0', 'team_CTF_redplayer': 'Team0',
+    'team_CTF_bluespawn': 'Team1', 'team_CTF_blueplayer': 'Team1',
+}
 
 tools = unreal.AssetToolsHelpers.get_asset_tools()
 eal = unreal.EditorAssetLibrary
@@ -312,16 +327,19 @@ def import_map(map_name):
         coll_comp.set_collision_enabled(unreal.CollisionEnabled.QUERY_AND_PHYSICS)
         coll_comp.set_collision_response_to_all_channels(unreal.CollisionResponseType.ECR_BLOCK)
 
-    # ---- entities: player starts ----
+    # ---- entities: player starts (generic + team-tagged CTF spawns) ----
     spawned_starts = 0
     for e in entry['entities']:
         cn = e.get('classname')
-        if cn not in ('info_player_deathmatch', 'info_player_start') or 'location_ue' not in e:
+        team_tag = TEAM_SPAWN_TAG.get(cn)
+        if (cn not in ('info_player_deathmatch', 'info_player_start') and not team_tag) or 'location_ue' not in e:
             continue
         x, y, z = e['location_ue']
         yaw = e.get('yaw_ue', 0.0)
-        spawn(eas, unreal.PlayerStart, unreal.Vector(x, y, z + 50.0), unreal.Rotator(0, yaw, 0),
-              label=f'Start_{spawned_starts}')
+        start = spawn(eas, unreal.PlayerStart, unreal.Vector(x, y, z + 50.0), unreal.Rotator(0, yaw, 0),
+                      label=f'Start_{spawned_starts}')
+        if team_tag:
+            start.set_editor_property('tags', [team_tag])
         spawned_starts += 1
 
     # ---- entities: item/weapon/ammo/powerup pickups ----
@@ -345,20 +363,41 @@ def import_map(map_name):
         unreal.log_warning(f'[OAMap] {map_name}: skipped {count}x "{cn}" '
                            f'(unimplemented game feature, not spawned)')
 
+    # ---- entities: CTF flags ----
+    spawned_flags = 0
+    for e in entry['entities']:
+        cn = e.get('classname')
+        team_id = {'team_CTF_redflag': 0, 'team_CTF_blueflag': 1}.get(cn)
+        if team_id is None or 'location_ue' not in e:
+            continue
+        x, y, z = e['location_ue']
+        flag = spawn(eas, unreal.ArenaFlag, unreal.Vector(x, y, z + 20.0),
+                     label=f'Flag_{"Red" if team_id == 0 else "Blue"}')
+        flag.set_editor_property('team_id', team_id)
+        spawned_flags += 1
+
     # ---- entities: teleporters (destinations first, then triggers linked by
     # target/targetname - trigger_teleport is a brush entity, sized+placed
-    # from its BSP submodel bounds via stage_oa_maps.py's brush_extent_ue) ----
+    # from its BSP submodel bounds via stage_oa_maps.py's brush_extent_ue).
+    # Q3's target/targetname link is a pure string key with NO classname
+    # requirement - several stock/community maps point trigger_teleport at a
+    # generic info_notnull/target_position rather than misc_teleporter_dest,
+    # so match by "is this targetname actually referenced by a
+    # trigger_teleport" rather than requiring a specific classname (still
+    # only spawns a destination for entities actually used this way, not
+    # every stray info_notnull in the map). ----
+    teleport_targets = {e['target'] for e in entry['entities']
+                        if e.get('classname') == 'trigger_teleport' and e.get('target')}
     dest_by_targetname = {}
     for e in entry['entities']:
-        if e.get('classname') != 'misc_teleporter_dest' or 'location_ue' not in e:
+        targetname = e.get('targetname')
+        if not targetname or targetname not in teleport_targets or 'location_ue' not in e:
             continue
         x, y, z = e['location_ue']
         yaw = e.get('yaw_ue', 0.0)
-        targetname = e.get('targetname')
         dest = spawn(eas, unreal.ArenaTeleportDestination, unreal.Vector(x, y, z), unreal.Rotator(0, yaw, 0),
-                     label=f'TeleportDest_{targetname or len(dest_by_targetname)}')
-        if targetname:
-            dest_by_targetname[targetname] = dest
+                     label=f'TeleportDest_{targetname}')
+        dest_by_targetname[targetname] = dest
 
     spawned_teleporters = 0
     for e in entry['entities']:
@@ -368,7 +407,7 @@ def import_map(map_name):
         dest = dest_by_targetname.get(target)
         if not dest:
             unreal.log_warning(f'[OAMap] {map_name}: trigger_teleport target "{target}" '
-                               f'has no matching misc_teleporter_dest - skipped')
+                               f'has no matching destination entity - skipped')
             continue
         x, y, z = e['location_ue']
         teleporter = spawn(eas, unreal.ArenaTeleporter, unreal.Vector(x, y, z),
@@ -412,13 +451,25 @@ def import_map(map_name):
     if not unreal.EditorLoadingAndSavingUtils.save_dirty_packages(True, True):
         unreal.log_warning(f'[OAMap] {map_name}: save_dirty_packages reported a failure')
 
+    expected_starts = sum(1 for e in entry['entities']
+                         if e.get('classname') in ('info_player_deathmatch', 'info_player_start')
+                         or e.get('classname') in TEAM_SPAWN_TAG)
     unreal.log(f'[OAMap] {map_name}: world={bool(world_mesh)} collision={bool(collision_mesh)} '
-               f'player_starts={spawned_starts}/{sum(1 for e in entry["entities"] if e.get("classname") in ("info_player_deathmatch","info_player_start"))} '
-               f'items={spawned_items} teleporters={spawned_teleporters} '
+               f'player_starts={spawned_starts}/{expected_starts} '
+               f'items={spawned_items} flags={spawned_flags} teleporters={spawned_teleporters} '
                f'level={level_path}')
 
 
+failed_maps = []
 for name in MAP_NAMES:
-    import_map(name)
+    try:
+        import_map(name)
+    except Exception as ex:
+        # ~70 varied third-party maps WILL include outliers - one map's bug
+        # must not abort the whole batch. Logged, not silently skipped.
+        unreal.log_error(f'[OAMap] {name}: FAILED - {ex}')
+        failed_maps.append(name)
 
-unreal.log('[OAMap] import complete')
+if failed_maps:
+    unreal.log_error(f'[OAMap] {len(failed_maps)}/{len(MAP_NAMES)} map(s) FAILED: {", ".join(failed_maps)}')
+unreal.log(f'[OAMap] import complete ({len(MAP_NAMES) - len(failed_maps)}/{len(MAP_NAMES)} succeeded)')
