@@ -16,6 +16,40 @@ ASSETS = r'X:\ue5-projects\ArenaGame\Saved\OpenArena\assets'
 SHARED_ROOT = '/Game/Arena/OAMaps/Shared'
 LEVEL_ROOT = '/Game/Arena/Maps/OA'
 
+# Q3 classname -> native UArenaID_* item/weapon definition class (no asset
+# load - these are C++ CDOs, referenced directly as unreal.<ClassName>).
+ITEM_CLASS_BY_ENTITY = {
+    'item_health_small': 'ArenaID_Health5',
+    'item_health': 'ArenaID_Health25',
+    'item_health_large': 'ArenaID_Health50',
+    'item_health_mega': 'ArenaID_MegaHealth',
+    'item_armor_shard': 'ArenaID_ArmorShard',
+    'item_armor_combat': 'ArenaID_YellowArmor',
+    'item_armor_body': 'ArenaID_RedArmor',
+    'ammo_bullets': 'ArenaID_AmmoBullets',
+    'ammo_shells': 'ArenaID_AmmoShells',
+    'ammo_grenades': 'ArenaID_AmmoGrenades',
+    'ammo_rockets': 'ArenaID_AmmoRockets',
+    'ammo_lightning': 'ArenaID_AmmoLightning',
+    'ammo_slugs': 'ArenaID_AmmoSlugs',
+    'ammo_cells': 'ArenaID_AmmoCells',
+    'weapon_shotgun': 'ArenaID_WeaponShotgun',
+    'weapon_grenadelauncher': 'ArenaID_WeaponGrenadeLauncher',
+    'weapon_rocketlauncher': 'ArenaID_WeaponRocketLauncher',
+    'weapon_lightning': 'ArenaID_WeaponLightningGun',
+    'weapon_railgun': 'ArenaID_WeaponRailgun',
+    'weapon_plasmagun': 'ArenaID_WeaponPlasmaGun',
+    'item_quad': 'ArenaID_Quad',
+    'item_haste': 'ArenaID_Haste',
+    'item_regen': 'ArenaID_Regen',
+}
+
+# Q3 entity classnames that are recognized but deliberately NOT spawned -
+# unimplemented game-mode features (no Domination game mode exists; no
+# ambient-sound-emitter actor exists yet), logged so gaps stay visible rather
+# than silently vanishing (same policy as the map-bounds safety net notes).
+UNSUPPORTED_ENTITY_CLASSES = {'target_speaker', 'domination_point'}
+
 tools = unreal.AssetToolsHelpers.get_asset_tools()
 eal = unreal.EditorAssetLibrary
 mel = unreal.MaterialEditingLibrary
@@ -278,7 +312,7 @@ def import_map(map_name):
         coll_comp.set_collision_enabled(unreal.CollisionEnabled.QUERY_AND_PHYSICS)
         coll_comp.set_collision_response_to_all_channels(unreal.CollisionResponseType.ECR_BLOCK)
 
-    # ---- entities: player starts only for this pass (full kit mapping is B2) ----
+    # ---- entities: player starts ----
     spawned_starts = 0
     for e in entry['entities']:
         cn = e.get('classname')
@@ -289,6 +323,62 @@ def import_map(map_name):
         spawn(eas, unreal.PlayerStart, unreal.Vector(x, y, z + 50.0), unreal.Rotator(0, yaw, 0),
               label=f'Start_{spawned_starts}')
         spawned_starts += 1
+
+    # ---- entities: item/weapon/ammo/powerup pickups ----
+    spawned_items = 0
+    skipped_unsupported = {}
+    for e in entry['entities']:
+        cn = e.get('classname')
+        if cn is None or 'location_ue' not in e:
+            continue
+        item_class_name = ITEM_CLASS_BY_ENTITY.get(cn)
+        if item_class_name:
+            item_class = getattr(unreal, item_class_name)
+            x, y, z = e['location_ue']
+            pickup = spawn(eas, unreal.ArenaPickupSpawner, unreal.Vector(x, y, z + 20.0),
+                           label=f'Pickup_{spawned_items}_{cn}')
+            pickup.set_editor_property('item_definition', item_class)
+            spawned_items += 1
+        elif cn in UNSUPPORTED_ENTITY_CLASSES:
+            skipped_unsupported[cn] = skipped_unsupported.get(cn, 0) + 1
+    for cn, count in skipped_unsupported.items():
+        unreal.log_warning(f'[OAMap] {map_name}: skipped {count}x "{cn}" '
+                           f'(unimplemented game feature, not spawned)')
+
+    # ---- entities: teleporters (destinations first, then triggers linked by
+    # target/targetname - trigger_teleport is a brush entity, sized+placed
+    # from its BSP submodel bounds via stage_oa_maps.py's brush_extent_ue) ----
+    dest_by_targetname = {}
+    for e in entry['entities']:
+        if e.get('classname') != 'misc_teleporter_dest' or 'location_ue' not in e:
+            continue
+        x, y, z = e['location_ue']
+        yaw = e.get('yaw_ue', 0.0)
+        targetname = e.get('targetname')
+        dest = spawn(eas, unreal.ArenaTeleportDestination, unreal.Vector(x, y, z), unreal.Rotator(0, yaw, 0),
+                     label=f'TeleportDest_{targetname or len(dest_by_targetname)}')
+        if targetname:
+            dest_by_targetname[targetname] = dest
+
+    spawned_teleporters = 0
+    for e in entry['entities']:
+        if e.get('classname') != 'trigger_teleport' or 'location_ue' not in e:
+            continue
+        target = e.get('target')
+        dest = dest_by_targetname.get(target)
+        if not dest:
+            unreal.log_warning(f'[OAMap] {map_name}: trigger_teleport target "{target}" '
+                               f'has no matching misc_teleporter_dest - skipped')
+            continue
+        x, y, z = e['location_ue']
+        teleporter = spawn(eas, unreal.ArenaTeleporter, unreal.Vector(x, y, z),
+                           label=f'Teleporter_{spawned_teleporters}')
+        teleporter.set_editor_property('destination', dest)
+        ext = e.get('brush_extent_ue')
+        if ext:
+            teleporter.get_editor_property('trigger_volume').set_editor_property(
+                'box_extent', unreal.Vector(*ext))
+        spawned_teleporters += 1
 
     # ---- map-bounds safety net (user feedback: Q3 has no engine kill-Z
     # fallback we can rely on - a gap in collision extraction must not let
@@ -324,6 +414,7 @@ def import_map(map_name):
 
     unreal.log(f'[OAMap] {map_name}: world={bool(world_mesh)} collision={bool(collision_mesh)} '
                f'player_starts={spawned_starts}/{sum(1 for e in entry["entities"] if e.get("classname") in ("info_player_deathmatch","info_player_start"))} '
+               f'items={spawned_items} teleporters={spawned_teleporters} '
                f'level={level_path}')
 
 

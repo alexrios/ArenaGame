@@ -451,6 +451,56 @@ Waves: **wave 1** (pipeline bring-up): aggressor, blitzkrieg3, czest1dm + oa_bas
   to confirm no gameplay-logic regression: clean `MATCH OVER - winner: Major
   (bot) (5)` with normal frag trades and a trigger_hurt suicide.
 
+- **B2 done: Wave-1 (aggressor) maps with entities + navmesh + menu enumeration.**
+  Extended `stage_oa_maps.py`'s entity resolution to handle **brush entities**
+  (`model: "*N"` with no `origin` key, e.g. `trigger_teleport`) by resolving
+  center + half-extent from the referenced BSP submodel's own bounds (same
+  corner-transform-then-minmax approach already used for the map's overall
+  bounds) - previously only point entities resolved a `location_ue` at all.
+
+  `ImportOAMaps.py` now spawns the full entity kit instead of just player
+  starts: a `Q3 classname -> native UArenaID_*` table drives `ArenaPickupSpawner`
+  for every item/ammo/weapon pickup (29 spawned on aggressor); teleporters are
+  a two-pass spawn (`misc_teleporter_dest` destinations first, keyed by
+  `targetname`, then `trigger_teleport` triggers linked to their destination by
+  `target`, sized to the brush extent above - 4/4 linked correctly on
+  aggressor). `target_speaker` (no ambient-sound actor exists yet) and
+  `domination_point` (no Domination game mode exists) are recognized and
+  logged as explicitly-skipped, not silently dropped.
+
+  Found one real content gap while wiring the item table: no `Health5` (5hp)
+  item definition existed - only `Health25`/`Health50`/`MegaHealth` - so
+  `item_health_small` (Q3's 5hp pickup, appears 4x on aggressor) had nothing
+  to map to. Added `UArenaID_Health5` to `ArenaItemDefaults.h/.cpp`, mirroring
+  the existing three exactly (`SM_H_SmallCross` mesh - confirms the "small"
+  size tier was already staged by Workstream A, just never given a C++
+  definition).
+
+  Menu enumeration: `UArenaMainMenuWidget`'s map combo was a hardcoded
+  3-entry list (`DM_Crossfire`, `CTF_Face`, `L_MovementGym`). Replaced the
+  combo construction with an `IAssetRegistry::GetAssetsByPath("/Game/Arena/Maps/OA")`
+  scan (recursive, filtered to `World` assets) added alongside the 3
+  hand-built entries - every combo option now goes through the same
+  `TArray<TPair<display name, full level path>>` lookup (`AddMapOption`/
+  `MapPathsByDisplayName`) so `OnStart()` never special-cases hand-built vs
+  OA maps. Verified live: drove the actual PIE UMG widget tree via the
+  SlateInspector MCP toolset (`Observe`/`Snapshot`/`Click` on live widget
+  refs, not just static analysis) - clicked "Play", then the Map dropdown,
+  and confirmed all four options render: `DM_Crossfire`, `CTF_Face`,
+  `L_MovementGym`, `aggressor`.
+
+  Verified the whole thing end-to-end with a headless bot-match regression
+  run directly on the new map (`/Game/Arena/Maps/OA/aggressor?game=ffa?fraglimit=5?bots=3
+  -game -nullrhi`, not just DM_Crossfire): eight consecutive matches completed
+  cleanly back-to-back with no crash or hang, and - the key signal - bots
+  fragged each other with **Rocket** and **Shotgun** in addition to the
+  default Machinegun, direct proof bots actually navigated to and picked up
+  the newly-spawned weapon pickups. This also answers the open question the
+  B2-research pass flagged: no script anywhere explicitly rebuilds/bakes
+  navigation, and a fresh `NavMeshBoundsVolume` with no explicit build step
+  works anyway - UE's automatic runtime nav generation on `BeginPlay` is
+  sufficient, no extra Python call needed.
+
 ## Key risks & fallbacks
 
 - **Interchange glTF behavior in 5.8** (morphs on skinned glTF; UV1/COLOR_0 on GLB) — both probes run before any volume work; character fallback = CPU-lerp component (only the glTF writer is discarded); map fallback = in-editor `StaticMeshDescription` mesh building.

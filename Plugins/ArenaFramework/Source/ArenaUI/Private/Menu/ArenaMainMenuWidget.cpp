@@ -13,6 +13,8 @@
 #include "Components/VerticalBoxSlot.h"
 #include "Components/WidgetSwitcher.h"
 #include "Kismet/GameplayStatics.h"
+#include "AssetRegistry/AssetRegistryModule.h"
+#include "AssetRegistry/IAssetRegistry.h"
 
 void UArenaMainMenuWidget::BuildPanel(UVerticalBox* Column)
 {
@@ -61,6 +63,14 @@ void UArenaMainMenuWidget::BuildMainPage(UVerticalBox* Page)
 	MakeButton(Page, TEXT("Quit"), GET_FUNCTION_NAME_CHECKED(UArenaPanelWidget, QuitGame));
 }
 
+void UArenaMainMenuWidget::AddMapOption(const FString& DisplayName, const FString& LevelPath)
+{
+	if (!MapPathsByDisplayName.ContainsByPredicate([&](const TPair<FString, FString>& Pair) { return Pair.Key == DisplayName; }))
+	{
+		MapPathsByDisplayName.Emplace(DisplayName, LevelPath);
+	}
+}
+
 UComboBoxString* UArenaMainMenuWidget::MakeCombo(const TArray<FString>& Options, const FString& Default)
 {
 	UComboBoxString* Combo = WidgetTree->ConstructWidget<UComboBoxString>();
@@ -99,7 +109,35 @@ void UArenaMainMenuWidget::BuildCreatePage(UVerticalBox* Page)
 	ModeCombo->OnSelectionChanged.AddDynamic(this, &UArenaMainMenuWidget::OnModeChanged);
 	MakeRow(Page, TEXT("Mode"), ModeCombo);
 
-	MapCombo = MakeCombo({ TEXT("DM_Crossfire"), TEXT("CTF_Face"), TEXT("L_MovementGym") }, TEXT("DM_Crossfire"));
+	MapPathsByDisplayName.Reset();
+	AddMapOption(TEXT("DM_Crossfire"), TEXT("/Game/Arena/Maps/DM_Crossfire"));
+	AddMapOption(TEXT("CTF_Face"), TEXT("/Game/Arena/Maps/CTF_Face"));
+	AddMapOption(TEXT("L_MovementGym"), TEXT("/Game/Arena/Maps/L_MovementGym"));
+
+	// OA maps are produced by ImportOAMaps.py and can appear/disappear between
+	// runs (batch B3 imports the full roster) - discover them instead of
+	// hardcoding, so the combo always matches whatever's actually on disk.
+	if (const IAssetRegistry* Registry = IAssetRegistry::Get())
+	{
+		TArray<FAssetData> Assets;
+		Registry->GetAssetsByPath(FName(TEXT("/Game/Arena/Maps/OA")), Assets, /*bRecursive=*/true);
+		Assets.Sort([](const FAssetData& A, const FAssetData& B) { return A.AssetName.LexicalLess(B.AssetName); });
+		for (const FAssetData& Asset : Assets)
+		{
+			if (Asset.AssetClassPath.GetAssetName() != TEXT("World"))
+			{
+				continue;
+			}
+			AddMapOption(Asset.AssetName.ToString(), Asset.GetSoftObjectPath().GetLongPackageName());
+		}
+	}
+
+	MapCombo = WidgetTree->ConstructWidget<UComboBoxString>();
+	for (const TPair<FString, FString>& Pair : MapPathsByDisplayName)
+	{
+		MapCombo->AddOption(Pair.Key);
+	}
+	MapCombo->SetSelectedOption(TEXT("DM_Crossfire"));
 	MakeRow(Page, TEXT("Map"), MapCombo);
 
 	BotsCombo = MakeCombo({ TEXT("0"), TEXT("1"), TEXT("2"), TEXT("3"), TEXT("4"),
@@ -151,7 +189,10 @@ void UArenaMainMenuWidget::OnModeChanged(FString SelectedItem, ESelectInfo::Type
 void UArenaMainMenuWidget::OnStart()
 {
 	const FString Mode = ModeCombo->GetSelectedOption().ToLower();
-	const FString Map = MapCombo->GetSelectedOption();
+	const FString SelectedMap = MapCombo->GetSelectedOption();
+	const TPair<FString, FString>* MapEntry = MapPathsByDisplayName.FindByPredicate(
+		[&](const TPair<FString, FString>& Pair) { return Pair.Key == SelectedMap; });
+	const FString Map = MapEntry ? MapEntry->Value : SelectedMap;
 	const int32 ScoreLimit = FCString::Atoi(*ScoreLimitBox->GetText().ToString());
 	const int32 TimeLimit = FCString::Atoi(*TimeLimitBox->GetText().ToString());
 	const int32 Warmup = FCString::Atoi(*WarmupBox->GetText().ToString());

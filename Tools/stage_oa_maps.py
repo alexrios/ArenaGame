@@ -537,6 +537,21 @@ def stage_map(map_name):
         if 'origin' in e:
             ox, oy, oz = (float(c) for c in e['origin'].split())
             entry['location_ue'] = quake_to_ue_direct((ox, oy, oz))
+        elif 'model' in e and e['model'].startswith('*'):
+            # Brush entities (trigger_teleport, trigger_hurt, etc.) have no
+            # `origin` key - their volume IS one of the BSP's submodels
+            # (model[0] is worldspawn, so "*N" indexes bsp['models'][N]).
+            # Resolve center + half-extent from the submodel's own mins/maxs,
+            # same corner-transform-then-minmax approach as the map bounds
+            # above (negating Y can swap which raw corner is min/max).
+            submodel = bsp['models'][int(e['model'][1:])]
+            smins, smaxs = submodel['mins'], submodel['maxs']
+            scorners_ue = [quake_to_ue_direct((x, y, z))
+                            for x in (smins[0], smaxs[0]) for y in (smins[1], smaxs[1]) for z in (smins[2], smaxs[2])]
+            brush_mins_ue = tuple(min(c[a] for c in scorners_ue) for a in range(3))
+            brush_maxs_ue = tuple(max(c[a] for c in scorners_ue) for a in range(3))
+            entry['location_ue'] = tuple((brush_mins_ue[a] + brush_maxs_ue[a]) / 2.0 for a in range(3))
+            entry['brush_extent_ue'] = tuple((brush_maxs_ue[a] - brush_mins_ue[a]) / 2.0 for a in range(3))
         if 'angle' in e:
             entry['yaw_ue'] = -float(e['angle'])
         resolved_entities.append(entry)

@@ -16,6 +16,20 @@ namespace
 	}
 }
 
+UArenaID_Health5::UArenaID_Health5()
+{
+	DisplayName = NSLOCTEXT("Arena", "Health5", "5 Health");
+	Stat = EArenaPickupStat::Health;
+	Quantity = 5.0f;
+	StatCap = 100.0f;			// caps at MaxHealth (bg_misc.c:144)
+	RespawnSeconds = 35.0f;
+	PickupMesh = OAMesh(TEXT("Health"), TEXT("SM_H_SmallCross"));
+	Icon = OAMesh(TEXT("UI/Icons"), TEXT("T_Icon_H_Small"));
+	BotBaseWeight = 0.5f;
+	PickupSound = OAMesh(TEXT("Sounds/Items"), TEXT("S_Pickup_HealthS"));
+	RespawnSound = OAMesh(TEXT("Sounds/Items"), TEXT("S_Respawn_Item"));
+}
+
 UArenaID_Health25::UArenaID_Health25()
 {
 	DisplayName = NSLOCTEXT("Arena", "Health25", "25 Health");

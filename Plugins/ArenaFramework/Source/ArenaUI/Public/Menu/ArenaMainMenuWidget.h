@@ -46,4 +46,11 @@ protected:
 	UPROPERTY(Transient) TObjectPtr<UEditableTextBox> ScoreLimitBox;
 	UPROPERTY(Transient) TObjectPtr<UEditableTextBox> TimeLimitBox;
 	UPROPERTY(Transient) TObjectPtr<UEditableTextBox> WarmupBox;
+
+	// Display name (combo entry, e.g. "aggressor") -> full level asset path
+	// (e.g. "/Game/Arena/Maps/OA/aggressor"), in combo display order. Every
+	// entry goes through this so OnStart() never has to special-case
+	// hand-built vs OA maps.
+	TArray<TPair<FString, FString>> MapPathsByDisplayName;
+	void AddMapOption(const FString& DisplayName, const FString& LevelPath);
 };

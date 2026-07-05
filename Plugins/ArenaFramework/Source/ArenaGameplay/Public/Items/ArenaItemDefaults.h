@@ -11,6 +11,14 @@
  */
 
 UCLASS()
+class ARENAGAMEPLAY_API UArenaID_Health5 : public UArenaItemDefinition
+{
+	GENERATED_BODY()
+public:
+	UArenaID_Health5();
+};
+
+UCLASS()
 class ARENAGAMEPLAY_API UArenaID_Health25 : public UArenaItemDefinition
 {
 	GENERATED_BODY()
