@@ -12,6 +12,7 @@ import json, os, shutil, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from md3_to_obj import read_md3, write_obj
+from md3_lib import read_md3 as read_md3_full, tag_to_ue
 
 ASSETS = os.path.join(HERE, '..', 'Saved', 'OpenArena', 'assets')
 STAGING = os.path.join(HERE, '..', 'Saved', 'OpenArena', 'staging')
@@ -101,6 +102,165 @@ SOUNDS = [
     ('sound/items/wearoff.wav',                'S_PowerupWearoff',  'Sounds/Items'),
 ]
 
+# (main weapon world-mesh UE name, main md3 rel path, flash md3 rel path or
+#  None, barrel md3 rel path or None). Main model's tag_flash/tag_barrel
+# become sockets on the already-staged SM_W_* mesh; flash/barrel md3s have
+# no tags of their own (verified: pure geometry, attach point lives on the
+# parent weapon model).
+WEAPON_FLASH_BARREL = [
+    ('SM_W_Gauntlet', 'models/weapons2/gauntlet/gauntlet.md3',
+     None, 'models/weapons2/gauntlet/gauntlet_barrel.md3'),
+    ('SM_W_Machinegun', 'models/weapons2/machinegun/machinegun.md3',
+     'models/weapons2/machinegun/machinegun_flash.md3', 'models/weapons2/machinegun/machinegun_barrel.md3'),
+    ('SM_W_Shotgun', 'models/weapons2/shotgun/shotgun.md3',
+     'models/weapons2/shotgun/shotgun_flash.md3', None),
+    ('SM_W_GrenadeLauncher', 'models/weapons2/grenadel/grenadel.md3',
+     'models/weapons2/grenadel/grenadel_flash.md3', None),
+    ('SM_W_RocketLauncher', 'models/weapons2/rocketl/rocketl.md3',
+     'models/weapons2/rocketl/rocketl_flash.md3', None),
+    ('SM_W_LightningGun', 'models/weapons2/lightning/lightning.md3',
+     'models/weapons2/lightning/lightning_flash.md3', None),
+    ('SM_W_Railgun', 'models/weapons2/railgun/railgun.md3',
+     'models/weapons2/railgun/railgun_flash.md3', None),
+    ('SM_W_PlasmaGun', 'models/weapons2/plasma/plasma.md3',
+     'models/weapons2/plasma/plasma_flash.md3', None),
+    ('SM_W_BFG', 'models/weapons2/bfg/bfg.md3',
+     'models/weapons2/bfg/bfg_flash.md3', 'models/weapons2/bfg/bfg_barrel.md3'),
+]
+
+# (md3 relative to assets, UE asset name)
+GIBS = [
+    ('models/gibs/abdomen.md3', 'SM_Gib_Abdomen'),
+    ('models/gibs/arm.md3', 'SM_Gib_Arm'),
+    ('models/gibs/brain.md3', 'SM_Gib_Brain'),
+    ('models/gibs/chest.md3', 'SM_Gib_Chest'),
+    ('models/gibs/fist.md3', 'SM_Gib_Fist'),
+    ('models/gibs/foot.md3', 'SM_Gib_Foot'),
+    ('models/gibs/forearm.md3', 'SM_Gib_Forearm'),
+    ('models/gibs/intestine.md3', 'SM_Gib_Intestine'),
+    ('models/gibs/intestines.md3', 'SM_Gib_Intestines'),
+    ('models/gibs/leg.md3', 'SM_Gib_Leg'),
+    ('models/gibs/skull.md3', 'SM_Gib_Skull'),
+]
+
+# (image relative to assets, UE asset name, UE folder) - no materials, plain
+# textures for canvas/HUD draws (ArenaDebugHUD, H1).
+TEXTURES2D = [
+    ('icons/iconw_gauntlet.tga', 'T_Icon_W_Gauntlet', 'UI/Icons'),
+    ('icons/iconw_machinegun.tga', 'T_Icon_W_Machinegun', 'UI/Icons'),
+    ('icons/iconw_shotgun.tga', 'T_Icon_W_Shotgun', 'UI/Icons'),
+    ('icons/iconw_grenade.tga', 'T_Icon_W_GrenadeLauncher', 'UI/Icons'),
+    ('icons/iconw_rocket.tga', 'T_Icon_W_RocketLauncher', 'UI/Icons'),
+    ('icons/iconw_lightning.tga', 'T_Icon_W_LightningGun', 'UI/Icons'),
+    ('icons/iconw_railgun.tga', 'T_Icon_W_Railgun', 'UI/Icons'),
+    ('icons/iconw_plasma.tga', 'T_Icon_W_PlasmaGun', 'UI/Icons'),
+    ('icons/iconw_bfg.tga', 'T_Icon_W_BFG', 'UI/Icons'),
+    ('icons/icona_machinegun.tga', 'T_Icon_A_Bullets', 'UI/Icons'),
+    ('icons/icona_shotgun.tga', 'T_Icon_A_Shells', 'UI/Icons'),
+    ('icons/icona_grenade.tga', 'T_Icon_A_Grenades', 'UI/Icons'),
+    ('icons/icona_rocket.tga', 'T_Icon_A_Rockets', 'UI/Icons'),
+    ('icons/icona_lightning.tga', 'T_Icon_A_Lightning', 'UI/Icons'),
+    ('icons/icona_railgun.tga', 'T_Icon_A_Slugs', 'UI/Icons'),
+    ('icons/icona_plasma.tga', 'T_Icon_A_Cells', 'UI/Icons'),
+    ('icons/icona_bfg.tga', 'T_Icon_A_BFG', 'UI/Icons'),
+    ('icons/iconh_red.tga', 'T_Icon_H_Small', 'UI/Icons'),
+    ('icons/iconh_yellow.tga', 'T_Icon_H_SmallCross', 'UI/Icons'),
+    ('icons/iconh_green.tga', 'T_Icon_H_Medium', 'UI/Icons'),
+    ('icons/iconh_mega.tga', 'T_Icon_H_Mega', 'UI/Icons'),
+    ('icons/iconr_red.tga', 'T_Icon_AR_Red', 'UI/Icons'),
+    ('icons/iconr_yellow.tga', 'T_Icon_AR_Yellow', 'UI/Icons'),
+    ('icons/iconr_shard.tga', 'T_Icon_AR_Shard', 'UI/Icons'),
+    ('icons/quad.tga', 'T_Icon_PU_Quad', 'UI/Icons'),
+    ('icons/haste.tga', 'T_Icon_PU_Haste', 'UI/Icons'),
+    ('icons/invis.tga', 'T_Icon_PU_Invis', 'UI/Icons'),
+    ('icons/regen.tga', 'T_Icon_PU_Regen', 'UI/Icons'),
+    ('icons/envirosuit.tga', 'T_Icon_PU_BattleSuit', 'UI/Icons'),
+    ('icons/medkit.tga', 'T_Icon_PU_Medkit', 'UI/Icons'),
+    ('icons/teleporter.tga', 'T_Icon_PU_Teleporter', 'UI/Icons'),
+    ('gfx/2d/select.tga', 'T_Select', 'UI/HUD'),
+] + [
+    (f'gfx/2d/crosshair{c}.tga', f'T_Crosshair_{c.upper()}', 'UI/Crosshairs')
+    for c in 'abcdefghij'
+]
+
+# Portraits: (model, skin suffix or None for default) -> icon_default/red/blue.tga
+PORTRAIT_MODELS = ['sarge', 'angelyss', 'major', 'gargoyle', 'kyonshi', 'liz',
+                    'neko', 'beret', 'assassin', 'smarine', 'sorceress']
+
+# announcer/feedback VO (curated subset - full match-flow coverage)
+ANNOUNCER_SOUNDS = [
+    ('sound/feedback/fight.wav', 'S_VO_Fight', 'Sounds/Announcer'),
+    ('sound/feedback/1_minute.wav', 'S_VO_1Minute', 'Sounds/Announcer'),
+    ('sound/feedback/5_minute.wav', 'S_VO_5Minute', 'Sounds/Announcer'),
+    ('sound/feedback/sudden_death.wav', 'S_VO_SuddenDeath', 'Sounds/Announcer'),
+    ('sound/feedback/prepare.wav', 'S_VO_Prepare', 'Sounds/Announcer'),
+    ('sound/feedback/one.wav', 'S_VO_Count1', 'Sounds/Announcer'),
+    ('sound/feedback/two.wav', 'S_VO_Count2', 'Sounds/Announcer'),
+    ('sound/feedback/three.wav', 'S_VO_Count3', 'Sounds/Announcer'),
+    ('sound/feedback/impressive.wav', 'S_VO_Impressive', 'Sounds/Announcer'),
+    ('sound/feedback/excellent.wav', 'S_VO_Excellent', 'Sounds/Announcer'),
+    ('sound/feedback/humiliation.wav', 'S_VO_Humiliation', 'Sounds/Announcer'),
+    ('sound/feedback/denied.wav', 'S_VO_Denied', 'Sounds/Announcer'),
+    ('sound/feedback/perfect.wav', 'S_VO_Perfect', 'Sounds/Announcer'),
+    ('sound/feedback/takenlead.wav', 'S_VO_TakenLead', 'Sounds/Announcer'),
+    ('sound/feedback/lostlead.wav', 'S_VO_LostLead', 'Sounds/Announcer'),
+    ('sound/feedback/tiedlead.wav', 'S_VO_TiedLead', 'Sounds/Announcer'),
+    ('sound/feedback/teamstied.wav', 'S_VO_TeamsTied', 'Sounds/Announcer'),
+    ('sound/feedback/redleads.wav', 'S_VO_RedLeads', 'Sounds/Announcer'),
+    ('sound/feedback/blueleads.wav', 'S_VO_BlueLeads', 'Sounds/Announcer'),
+    ('sound/feedback/youwin.wav', 'S_VO_YouWin', 'Sounds/Announcer'),
+    ('sound/feedback/youlose.wav', 'S_VO_YouLose', 'Sounds/Announcer'),
+    ('sound/feedback/hit.wav', 'S_HitConfirm', 'Sounds/Announcer'),
+    ('sound/feedback/vote_now.wav', 'S_VO_VoteNow', 'Sounds/Announcer'),
+    ('sound/feedback/vote_passed.wav', 'S_VO_VotePassed', 'Sounds/Announcer'),
+    ('sound/feedback/vote_failed.wav', 'S_VO_VoteFailed', 'Sounds/Announcer'),
+]
+
+# Teamplay flag VO (16, matches OA's teamplay/ dir exactly).
+TEAMPLAY_SOUNDS = [
+    ('sound/teamplay/flagcapture_yourteam.wav', 'S_Flag_CaptureOurs', 'Sounds/Teamplay'),
+    ('sound/teamplay/flagcapture_opponent.wav', 'S_Flag_CaptureTheirs', 'Sounds/Teamplay'),
+    ('sound/teamplay/flagreturn_yourteam.wav', 'S_Flag_ReturnOurs', 'Sounds/Teamplay'),
+    ('sound/teamplay/flagreturn_opponent.wav', 'S_Flag_ReturnTheirs', 'Sounds/Teamplay'),
+    ('sound/teamplay/flagtaken_yourteam.wav', 'S_Flag_TakenOurs', 'Sounds/Teamplay'),
+    ('sound/teamplay/flagtaken_opponent.wav', 'S_Flag_TakenTheirs', 'Sounds/Teamplay'),
+    ('sound/teamplay/voc_base_attack.wav', 'S_VO_BaseAttack', 'Sounds/Teamplay'),
+    ('sound/teamplay/voc_blue_returned.wav', 'S_VO_BlueReturned', 'Sounds/Teamplay'),
+    ('sound/teamplay/voc_blue_scores.wav', 'S_VO_BlueScores', 'Sounds/Teamplay'),
+    ('sound/teamplay/voc_red_returned.wav', 'S_VO_RedReturned', 'Sounds/Teamplay'),
+    ('sound/teamplay/voc_red_scores.wav', 'S_VO_RedScores', 'Sounds/Teamplay'),
+    ('sound/teamplay/voc_enemy_1flag.wav', 'S_VO_EnemyHas1Flag', 'Sounds/Teamplay'),
+    ('sound/teamplay/voc_enemy_flag.wav', 'S_VO_EnemyHasFlag', 'Sounds/Teamplay'),
+    ('sound/teamplay/voc_team_1flag.wav', 'S_VO_TeamHas1Flag', 'Sounds/Teamplay'),
+    ('sound/teamplay/voc_team_flag.wav', 'S_VO_TeamHasFlag', 'Sounds/Teamplay'),
+    ('sound/teamplay/voc_you_flag.wav', 'S_VO_YouHaveFlag', 'Sounds/Teamplay'),
+]
+
+# Footsteps: 7 sets x 4 variants + land + gib (matches sound/player/footsteps/).
+FOOTSTEP_SETS = ['boot', 'clank', 'energy', 'flesh', 'mech', 'splash', 'step']
+FOOTSTEP_SOUNDS = [
+    (f'sound/player/footsteps/{fs}{i}.wav', f'S_Step_{fs.capitalize()}{i}', 'Sounds/Footsteps')
+    for fs in FOOTSTEP_SETS for i in (1, 2, 3, 4)
+] + [
+    ('sound/player/land1.wav', 'S_Land', 'Sounds/Footsteps'),
+    ('sound/player/gibsplt1.wav', 'S_GibSplat', 'Sounds/Footsteps'),
+    ('sound/player/gibimp1.wav', 'S_GibImpact1', 'Sounds/Footsteps'),
+    ('sound/player/gibimp2.wav', 'S_GibImpact2', 'Sounds/Footsteps'),
+    ('sound/player/gibimp3.wav', 'S_GibImpact3', 'Sounds/Footsteps'),
+]
+
+# Per-model voice set (Q3 standard: death1-3, drown, fall1, falling1, gasp,
+# jump1, pain100/75/50/25_1, taunt). Extension varies per model (neko/
+# sorceress ship .ogg instead of .wav - both handled, see stage_voice()).
+VOICE_MODELS = ['sarge', 'angelyss', 'major', 'gargoyle', 'kyonshi', 'liz',
+                'neko', 'beret', 'assassin', 'smarine', 'sorceress']
+VOICE_FILES = ['death1', 'death2', 'death3', 'drown', 'fall1', 'falling1',
+               'gasp', 'jump1', 'pain100_1', 'pain75_1', 'pain50_1', 'pain25_1', 'taunt']
+
+# Music (attempt-stage; ImportOAAssets.py's OGG test decides if usable).
+MUSIC_TRACKS = ['OA01', 'OA02', 'OA06', 'OA07', 'OA08', 'OA13', 'OA14']
+
+
 def load_shader_scripts():
     """Parse scripts/*.shader -> {shader_name: first diffuse-ish map path}."""
     table = {}
@@ -166,6 +326,183 @@ def find_texture(shader, md3_rel):
                 best, best_sz = mdir + '/' + fn, sz
     return best
 
+def stage_texture(tex_rel, copied_tex):
+    """Copy a resolved texture path under STAGING/Textures, deduped. Returns
+    the staged absolute path (or None if tex_rel is None)."""
+    if not tex_rel:
+        return None
+    if tex_rel not in copied_tex:
+        tdir = os.path.join(STAGING, 'Textures')
+        os.makedirs(tdir, exist_ok=True)
+        dst = os.path.join(tdir, tex_rel.replace('/', '_'))
+        shutil.copy2(os.path.join(ASSETS, tex_rel), dst)
+        copied_tex[tex_rel] = os.path.abspath(dst)
+    return copied_tex[tex_rel]
+
+
+def stage_mesh_entry(rel, name, folder, copied_tex):
+    """MD3 (frame 0) -> OBJ + manifest mesh entry, shared by MODELS/GIBS/
+    flash+barrel staging."""
+    src = os.path.join(ASSETS, rel)
+    if not os.path.isfile(src):
+        print(f'MISSING model: {rel}')
+        return None
+    surfs = read_md3(src)
+    out_dir = os.path.join(STAGING, folder)
+    os.makedirs(out_dir, exist_ok=True)
+    obj_path = os.path.join(out_dir, name + '.obj')
+    write_obj(surfs, obj_path)
+    entry = {'name': name, 'folder': folder, 'obj': os.path.abspath(obj_path), 'surfaces': []}
+    for s in surfs:
+        tex_rel = find_texture(s['shaders'][0], rel) if s['shaders'] else None
+        entry['surfaces'].append({'name': s['name'],
+                                  'shader': s['shaders'][0] if s['shaders'] else '',
+                                  'texture': stage_texture(tex_rel, copied_tex)})
+    print(f'{name}: {len(surfs)} surfaces, '
+          f'tex={[os.path.basename(x["texture"]) if x["texture"] else None for x in entry["surfaces"]]}')
+    return entry
+
+
+def stage_weapon_flash_barrel(manifest, copied_tex):
+    """Sockets (from the main weapon model's tag_flash/tag_barrel, in FINAL UE
+    SPACE) on the already-staged SM_W_* entry, plus SM_X_<W>Flash (additive)
+    and SM_W_<W>Barrel meshes."""
+    by_name = {m['name']: m for m in manifest['meshes']}
+    for main_name, main_rel, flash_rel, barrel_rel in WEAPON_FLASH_BARREL:
+        main_entry = by_name.get(main_name)
+        if main_entry is None:
+            print(f'MISSING main weapon mesh for sockets: {main_name}')
+            continue
+        main_src = os.path.join(ASSETS, main_rel)
+        if not os.path.isfile(main_src):
+            print(f'MISSING weapon model: {main_rel}')
+            continue
+        full = read_md3_full(main_src)
+        tags = full['tags_by_frame'][0] if full['num_frames'] else {}
+        sockets = []
+        for tag_name in ('tag_flash', 'tag_barrel'):
+            tag = tags.get(tag_name)
+            if not tag:
+                continue
+            origin_ue, quat, scale = tag_to_ue(tag)
+            sockets.append({'name': tag_name, 'location': list(origin_ue),
+                            'rotation': list(quat), 'scale': scale})
+        if sockets:
+            main_entry['sockets'] = sockets
+
+        weapon_key = main_name.replace('SM_W_', '')
+        if flash_rel:
+            entry = stage_mesh_entry(flash_rel, f'SM_X_{weapon_key}Flash', 'Weapons/Flash', copied_tex)
+            if entry:
+                entry['additive'] = True
+                manifest['meshes'].append(entry)
+        if barrel_rel:
+            entry = stage_mesh_entry(barrel_rel, f'SM_W_{weapon_key}Barrel', 'Weapons/Barrel', copied_tex)
+            if entry:
+                manifest['meshes'].append(entry)
+
+
+def stage_gibs(manifest, copied_tex):
+    for rel, name in GIBS:
+        entry = stage_mesh_entry(rel, name, 'Gibs', copied_tex)
+        if entry:
+            manifest['meshes'].append(entry)
+
+
+def stage_textures2d(manifest):
+    manifest['textures2d'] = []
+    tdir = os.path.join(STAGING, 'Textures2D')
+    os.makedirs(tdir, exist_ok=True)
+    for rel, name, folder in TEXTURES2D:
+        src = os.path.join(ASSETS, rel)
+        if not os.path.isfile(src):
+            print(f'MISSING texture2d: {rel}')
+            continue
+        dst = os.path.join(tdir, name + os.path.splitext(rel)[1])
+        shutil.copy2(src, dst)
+        manifest['textures2d'].append({'name': name, 'folder': folder, 'file': os.path.abspath(dst)})
+
+    # Portraits: models/players/<model>/icon_default|red|blue.tga -> T_Portrait_<Model>[_Red|_Blue]
+    for model in PORTRAIT_MODELS:
+        for suffix, tag in (('default', ''), ('red', '_Red'), ('blue', '_Blue')):
+            rel = f'models/players/{model}/icon_{suffix}.tga'
+            src = os.path.join(ASSETS, rel)
+            if not os.path.isfile(src):
+                continue
+            name = f'T_Portrait_{model.capitalize()}{tag}'
+            dst = os.path.join(tdir, name + '.tga')
+            shutil.copy2(src, dst)
+            manifest['textures2d'].append({'name': name, 'folder': 'UI/Portraits', 'file': os.path.abspath(dst)})
+
+    # Levelshots: levelshots/<bsp>.tga -> T_Levelshot_<bsp>
+    ls_dir = os.path.join(ASSETS, 'levelshots')
+    if os.path.isdir(ls_dir):
+        for fn in sorted(os.listdir(ls_dir)):
+            if not fn.lower().endswith(('.tga', '.jpg')):
+                continue
+            bsp_name = os.path.splitext(fn)[0]
+            name = f'T_Levelshot_{bsp_name}'
+            dst = os.path.join(tdir, name + os.path.splitext(fn)[1])
+            shutil.copy2(os.path.join(ls_dir, fn), dst)
+            manifest['textures2d'].append({'name': name, 'folder': 'UI/Levelshots', 'file': os.path.abspath(dst)})
+
+    print(f'Staged {len(manifest["textures2d"])} 2D textures (icons/crosshairs/portraits/levelshots)')
+
+
+def stage_sound_list(manifest, sound_list):
+    for rel, name, folder in sound_list:
+        src = os.path.join(ASSETS, rel)
+        if not os.path.isfile(src):
+            print(f'MISSING sound: {rel}')
+            continue
+        out_dir = os.path.join(STAGING, folder)
+        os.makedirs(out_dir, exist_ok=True)
+        ext = os.path.splitext(rel)[1]
+        dst = os.path.join(out_dir, name + ext)
+        shutil.copy2(src, dst)
+        manifest['sounds'].append({'name': name, 'folder': folder, 'wav': os.path.abspath(dst)})
+
+
+def stage_voices(manifest):
+    """Per-model voice set; extension varies (neko/sorceress ship .ogg)."""
+    staged = 0
+    for model in VOICE_MODELS:
+        out_dir = os.path.join(STAGING, 'Sounds', 'Voices', model.capitalize())
+        for base in VOICE_FILES:
+            src = None
+            for ext in ('.wav', '.ogg'):
+                cand = os.path.join(ASSETS, 'sound', 'player', model, base + ext)
+                if os.path.isfile(cand):
+                    src = cand
+                    break
+            if src is None:
+                continue
+            os.makedirs(out_dir, exist_ok=True)
+            name = f'S_Voice_{model.capitalize()}_{base}'
+            dst = os.path.join(out_dir, name + os.path.splitext(src)[1])
+            shutil.copy2(src, dst)
+            manifest['sounds'].append({'name': name, 'folder': f'Sounds/Voices/{model.capitalize()}',
+                                       'wav': os.path.abspath(dst)})
+            staged += 1
+    print(f'Staged {staged} per-model voice lines across {len(VOICE_MODELS)} models')
+
+
+def stage_music(manifest):
+    """Attempt-stage; ImportOAAssets.py's OGG import test decides usability."""
+    manifest['music'] = []
+    out_dir = os.path.join(STAGING, 'Music')
+    for track in MUSIC_TRACKS:
+        src = os.path.join(ASSETS, 'music', track + '.ogg')
+        if not os.path.isfile(src):
+            print(f'MISSING music track: {track}')
+            continue
+        os.makedirs(out_dir, exist_ok=True)
+        dst = os.path.join(out_dir, f'M_{track}.ogg')
+        shutil.copy2(src, dst)
+        manifest['music'].append({'name': f'M_{track}', 'ogg': os.path.abspath(dst)})
+    print(f'Staged {len(manifest["music"])} music tracks (attempt - OGG import gated at import time)')
+
+
 def main():
     if os.path.isdir(STAGING):
         shutil.rmtree(STAGING)
@@ -174,51 +511,27 @@ def main():
     copied_tex = {}
 
     for rel, name, folder in MODELS:
-        src = os.path.join(ASSETS, rel)
-        if not os.path.isfile(src):
-            print(f'MISSING model: {rel}'); continue
-        surfs = read_md3(src)
-        out_dir = os.path.join(STAGING, folder)
-        os.makedirs(out_dir, exist_ok=True)
-        obj_path = os.path.join(out_dir, name + '.obj')
-        write_obj(surfs, obj_path)
-        entry = {'name': name, 'folder': folder,
-                 'obj': os.path.abspath(obj_path), 'surfaces': []}
-        for s in surfs:
-            tex_rel = find_texture(s['shaders'][0], rel) if s['shaders'] else None
-            tex_staged = None
-            if tex_rel:
-                if tex_rel not in copied_tex:
-                    tdir = os.path.join(STAGING, 'Textures')
-                    os.makedirs(tdir, exist_ok=True)
-                    flat = tex_rel.replace('/', '_')
-                    dst = os.path.join(tdir, flat)
-                    shutil.copy2(os.path.join(ASSETS, tex_rel), dst)
-                    copied_tex[tex_rel] = os.path.abspath(dst)
-                tex_staged = copied_tex[tex_rel]
-            entry['surfaces'].append({'name': s['name'],
-                                      'shader': s['shaders'][0] if s['shaders'] else '',
-                                      'texture': tex_staged})
-        manifest['meshes'].append(entry)
-        print(f'{name}: {len(surfs)} surfaces, '
-              f'tex={[os.path.basename(x["texture"]) if x["texture"] else None for x in entry["surfaces"]]}')
+        entry = stage_mesh_entry(rel, name, folder, copied_tex)
+        if entry:
+            manifest['meshes'].append(entry)
 
-    for rel, name, folder in SOUNDS:
-        src = os.path.join(ASSETS, rel)
-        if not os.path.isfile(src):
-            print(f'MISSING sound: {rel}'); continue
-        out_dir = os.path.join(STAGING, folder)
-        os.makedirs(out_dir, exist_ok=True)
-        dst = os.path.join(out_dir, name + '.wav')
-        shutil.copy2(src, dst)
-        manifest['sounds'].append({'name': name, 'folder': folder,
-                                   'wav': os.path.abspath(dst)})
+    stage_weapon_flash_barrel(manifest, copied_tex)
+    stage_gibs(manifest, copied_tex)
+    stage_textures2d(manifest)
+
+    stage_sound_list(manifest, SOUNDS)
+    stage_sound_list(manifest, ANNOUNCER_SOUNDS)
+    stage_sound_list(manifest, TEAMPLAY_SOUNDS)
+    stage_sound_list(manifest, FOOTSTEP_SOUNDS)
+    stage_voices(manifest)
+    stage_music(manifest)
 
     mpath = os.path.join(STAGING, 'manifest.json')
     with open(mpath, 'w') as f:
         json.dump(manifest, f, indent=1)
     print(f'\nStaged {len(manifest["meshes"])} meshes, {len(copied_tex)} textures, '
-          f'{len(manifest["sounds"])} sounds -> {os.path.abspath(STAGING)}')
+          f'{len(manifest["sounds"])} sounds, {len(manifest.get("textures2d", []))} 2D textures, '
+          f'{len(manifest.get("music", []))} music tracks -> {os.path.abspath(STAGING)}')
 
 if __name__ == '__main__':
     main()

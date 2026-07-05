@@ -45,6 +45,7 @@ PAK_PRECEDENCE = [
 PREFIXES = (
     'env/',
     'models/players/',
+    'models/gibs/',
     'sound/player/',
     'maps/',
 )

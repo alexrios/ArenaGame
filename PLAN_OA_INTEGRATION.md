@@ -150,6 +150,28 @@ Waves: **wave 1** (pipeline bring-up): aggressor, blitzkrieg3, czest1dm + oa_bas
   no CPU-lerp fallback needed.** Map-half of M0 (GLB UV1/COLOR_0/axis probe) deferred to
   immediately before B1 (map spike) rather than blocking workstream A, since it's independent.
 
+- **S0 complete and fully verified end-to-end.** `stage_oa_assets.py` additions:
+  weapon flash (8) + barrel (2, gauntlet/machinegun) meshes with sockets derived from
+  the main weapon model's `tag_flash`/`tag_barrel` (via `tag_to_ue`, in final UE space);
+  11 gib meshes; 122 staged 2D textures (icons/crosshairs/select/portraits/levelshots -
+  real filenames differ from the plan's initial guess, e.g. `iconw_<weapon>.tga` not
+  `f_<w>` - `f_<w>` is actually the flash-texture naming); ~300 sounds (announcer/
+  feedback/teamplay/footsteps/per-model voices, with per-file `.wav`/`.ogg` fallback -
+  neko/sorceress ship `.ogg` voices natively, not `.wav`); 7 music tracks (attempt-staged).
+  `ImportOAAssets.py` additions: `UStaticMeshSocket` creation (`StaticMesh.add_socket`,
+  not direct property write - `sockets` is protected against `get_editor_property`);
+  additive/unlit material variant for flash meshes; plain-texture import for 2D assets;
+  **OGG import test: native support confirmed working** in this UE 5.8 build (both
+  voices and music imported cleanly) - the skip-safe fallback path is untested but kept
+  as dead-code insurance. Full FFA + CTF headless regression green after the S0 import.
+  **Operational gotcha hit twice**: a headless `UnrealEditor-Cmd -ExecutePythonScript`
+  run that hits a **Python exception mid-script does not exit the process** - it
+  becomes a zombie holding file locks on everything just-imported, which corrupts the
+  *next* run (`MoveFile ... Error Code 32` sharing violations -> then a native
+  `EXCEPTION_ACCESS_VIOLATION` crash in Interchange). Always verify the editor process
+  actually exited (`Get-Process UnrealEditor-Cmd`) after any headless run before
+  launching another - don't trust a clean tool-call return.
+
 ## Key risks & fallbacks
 
 - **Interchange glTF behavior in 5.8** (morphs on skinned glTF; UV1/COLOR_0 on GLB) — both probes run before any volume work; character fallback = CPU-lerp component (only the glTF writer is discarded); map fallback = in-editor `StaticMeshDescription` mesh building.
