@@ -8,6 +8,8 @@
 
 class UArenaAbilitySystemComponent;
 class UArenaCharacterMovementComponent;
+class UArenaMD3BodyComponent;
+class UArenaPlayerModelData;
 class UArenaWeaponComponent;
 class UCameraComponent;
 class UStaticMeshComponent;
@@ -90,6 +92,21 @@ protected:
 	// Overkill death (health <= -40): the ragdoll launches instead of crumpling.
 	UPROPERTY(Replicated)
 	bool bGibbed = false;
+
+	// Which of the 3 BOTH_DEATH anims the MD3 body plays; rolled once per
+	// death, before bDead is set, so it replicates alongside it.
+	UPROPERTY(Replicated)
+	uint8 DeathVariant = 0;
+
+	// Loads PlayerState->CharacterModel's data asset into MD3BodyComponent,
+	// applies TeamId's skin, and re-attaches ThirdPersonWeaponMesh to the
+	// body's tag_weapon attach point. Bound to PlayerState's
+	// OnCharacterInfoChanged (late join, mid-match team change); also called
+	// directly once on possess.
+	void RefreshCharacterModel();
+
+	UPROPERTY(VisibleAnywhere, Category = "Arena|MD3")
+	TObjectPtr<UArenaMD3BodyComponent> MD3BodyComponent;
 
 	// Builds the transient default input actions + mapping context (no assets needed).
 	void BuildDefaultInput();

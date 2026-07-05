@@ -20,9 +20,11 @@
 #include "Movement/ArenaCharacterMovementComponent.h"
 #include "Attributes/ArenaCombatSet.h"
 #include "Data/ArenaWeaponDefinition.h"
+#include "Data/ArenaPlayerModelData.h"
 #include "Kismet/GameplayStatics.h"
 #include "Net/UnrealNetwork.h"
 #include "Player/ArenaDebugHUD.h"
+#include "Player/ArenaMD3BodyComponent.h"
 #include "Player/ArenaPlayerController.h"
 #include "Player/ArenaPlayerState.h"
 #include "Sound/SoundBase.h"
@@ -72,6 +74,12 @@ AArenaCharacter::AArenaCharacter(const FObjectInitializer& ObjectInitializer)
 		UArenaWD_Gauntlet::StaticClass(),
 		UArenaWD_Machinegun::StaticClass()
 	};
+
+	// Inert until RefreshCharacterModel() loads a PMD_* asset (PossessedBy /
+	// OnCharacterInfoChanged) - the legacy Manny mesh (GetMesh()) stays as
+	// constructed until then.
+	MD3BodyComponent = CreateDefaultSubobject<UArenaMD3BodyComponent>(TEXT("MD3BodyComponent"));
+	MD3BodyComponent->SetupAttachment(GetCapsuleComponent());
 }
 
 void AArenaCharacter::BeginPlay()
@@ -92,7 +100,17 @@ void AArenaCharacter::RefreshWeaponMeshes()
 	ThirdPersonWeaponMesh->SetStaticMesh(WeaponMesh);
 	// Editor-tuned offsets land after the constructor snapshot; re-apply.
 	FirstPersonWeaponMesh->SetRelativeLocation(FirstPersonWeaponOffset);
-	ThirdPersonWeaponMesh->SetRelativeLocationAndRotation(ThirdPersonWeaponOffset, ThirdPersonWeaponRotation);
+	if (MD3BodyComponent->HasValidModel())
+	{
+		// Attached to the MD3 body's tag_weapon attach point (RefreshCharacterModel)
+		// - the tag transform already IS the weapon pose, unlike the Manny
+		// hand_r socket which needed a hand-tuned offset.
+		ThirdPersonWeaponMesh->SetRelativeLocationAndRotation(FVector::ZeroVector, FRotator::ZeroRotator);
+	}
+	else
+	{
+		ThirdPersonWeaponMesh->SetRelativeLocationAndRotation(ThirdPersonWeaponOffset, ThirdPersonWeaponRotation);
+	}
 
 	// Q3 weapon-change blip, local player only.
 	if (bWeaponMeshInitialized && bChanged && IsLocallyControlled() && !bDead)
@@ -114,6 +132,10 @@ void AArenaCharacter::PlayFireEffects()
 	{
 		UGameplayStatics::PlaySoundAtLocation(this, Weapon->FireSound.LoadSynchronous(), GetActorLocation());
 	}
+	if (MD3BodyComponent->HasValidModel())
+	{
+		MD3BodyComponent->NotifyAttack();
+	}
 	if (HasAuthority())
 	{
 		MulticastFireFX();
@@ -122,6 +144,10 @@ void AArenaCharacter::PlayFireEffects()
 
 void AArenaCharacter::MulticastFireFX_Implementation()
 {
+	if (MD3BodyComponent->HasValidModel())
+	{
+		MD3BodyComponent->NotifyAttack();
+	}
 	if (IsLocallyControlled())
 	{
 		return; // owner already played the predicted sound
@@ -149,6 +175,7 @@ void AArenaCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutL
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(AArenaCharacter, bDead);
 	DOREPLIFETIME(AArenaCharacter, bGibbed);
+	DOREPLIFETIME(AArenaCharacter, DeathVariant);
 }
 
 void AArenaCharacter::PossessedBy(AController* NewController)
@@ -169,6 +196,12 @@ void AArenaCharacter::PossessedBy(AController* NewController)
 		{
 			ASC->GiveAbility(FGameplayAbilitySpec(UArenaGA_Fire::StaticClass(), 1, INDEX_NONE, this));
 		}
+
+		if (!ArenaPS->OnCharacterInfoChanged.IsBoundToObject(this))
+		{
+			ArenaPS->OnCharacterInfoChanged.AddUObject(this, &AArenaCharacter::RefreshCharacterModel);
+		}
+		RefreshCharacterModel();
 	}
 }
 
@@ -192,6 +225,7 @@ void AArenaCharacter::HandleOutOfHealth(AActor* EffectInstigator, AActor* Effect
 		}
 	}
 
+	DeathVariant = static_cast<uint8>(FMath::RandRange(0, 2));
 	bDead = true;
 	PlayDeathEffects(); // listen server plays locally; clients via OnRep_Dead
 
@@ -236,6 +270,15 @@ void AArenaCharacter::PlayDeathEffects()
 	FirstPersonWeaponMesh->SetHiddenInGame(true);
 	ThirdPersonWeaponMesh->SetOwnerNoSee(false);
 
+	if (MD3BodyComponent->HasValidModel())
+	{
+		// Q3 death anims (BOTH_DEATH1-3 + DEAD hold) replace ragdoll for MD3 pawns.
+		MD3BodyComponent->SetFirstPersonHidden(false); // Q3 death cam: you see your own corpse
+		MD3BodyComponent->NotifyDeath(DeathVariant, bGibbed);
+		return;
+	}
+
+	// Manny/skeletal path (no MD3 model resolved): ragdoll, unchanged.
 	USkeletalMeshComponent* Body = GetMesh();
 	Body->SetOwnerNoSee(false); // you get to see your own corpse (Q3 death cam vibe)
 	Body->SetCollisionProfileName(TEXT("Ragdoll"));
@@ -255,6 +298,47 @@ void AArenaCharacter::OnRep_PlayerState()
 {
 	Super::OnRep_PlayerState();
 	InitAbilityActorInfo();
+
+	if (AArenaPlayerState* ArenaPS = GetPlayerState<AArenaPlayerState>())
+	{
+		if (!ArenaPS->OnCharacterInfoChanged.IsBoundToObject(this))
+		{
+			ArenaPS->OnCharacterInfoChanged.AddUObject(this, &AArenaCharacter::RefreshCharacterModel);
+		}
+		RefreshCharacterModel();
+	}
+}
+
+void AArenaCharacter::RefreshCharacterModel()
+{
+	const AArenaPlayerState* ArenaPS = GetPlayerState<AArenaPlayerState>();
+	if (!ArenaPS || !MD3BodyComponent)
+	{
+		return;
+	}
+
+	UArenaPlayerModelData* ModelData = UArenaPlayerModelData::LoadForModel(ArenaPS->CharacterModel);
+	if (!ModelData)
+	{
+		// Model not (yet) batch-imported - fall back to the always-available default.
+		ModelData = UArenaPlayerModelData::LoadForModel(TEXT("sarge"));
+	}
+	if (!ModelData)
+	{
+		return; // OA character pipeline hasn't been run at all - keep the legacy Manny mesh
+	}
+
+	MD3BodyComponent->SetModel(ModelData);
+	MD3BodyComponent->SetTeamId(ArenaPS->TeamId);
+	MD3BodyComponent->SetFirstPersonHidden(true);
+
+	// The legacy Manny mesh is superseded once a real MD3 model is active.
+	GetMesh()->SetVisibility(false);
+
+	// tag_weapon now lives on the MD3 body, not the Manny skeleton's hand_r socket.
+	ThirdPersonWeaponMesh->AttachToComponent(MD3BodyComponent->GetWeaponAttach(),
+		FAttachmentTransformRules::SnapToTargetNotIncludingScale);
+	ThirdPersonWeaponMesh->SetRelativeLocationAndRotation(FVector::ZeroVector, FRotator::ZeroRotator);
 }
 
 void AArenaCharacter::InitAbilityActorInfo()

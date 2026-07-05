@@ -87,6 +87,8 @@ Networking: zero new per-tick replication (anim derived from replicated movement
 
 **New `Tools/ImportOAMaps.py`** (headless, per-map idempotent — deletes only `/Game/Arena/OAMaps/<Map>` + its level): shared masters `M_OAW_Opaque/Masked/Translucent/Additive/Sky` (Unlit emissive formula) built once; import lightmap (sRGB, **NoMipmaps**), GLBs (Interchange override + `vertex_color_import_option=REPLACE`, then disable `generate_lightmap_u_vs` via `set_lod_build_settings`); per-map MaterialInstanceConstants assigned by `imported_material_slot_name`; `SM_Collision` → `CTF_USE_COMPLEX_AS_SIMPLE`, hidden, BlockAll; world NoCollision; spawn entities + SkyLight (real-time capture) + sun + NavMeshBoundsVolume (bounds-scaled); world settings game mode (CTF maps → `ArenaCTFGameMode`, from `maps_*.cfg.org` membership); `save_dirty_packages`; log spawned-vs-manifest actor counts.
 
+**Map boundary safety net (user feedback, pre-B1)**: unlike the hand-authored `Create*.py` arenas (`DM_Crossfire`'s `KillVolume_TheVoid` etc.), imported Q3 maps have **no explicit "falling out of the world" brush** - stock Quake III relies on the *engine's own* hardcoded kill-Z fallback (a player whose Z drops far below the map's BSP bounds is killed outright), which we are not reimplementing. Without an equivalent, a gap in brush-winding extraction (missed floor brush, non-closed patch, etc.) means a character falls **forever** instead of dying, and incomplete/non-closed collision can let players clip through the intended boundary entirely. `ImportOAMaps.py` must therefore always spawn a generic `ArenaHurtVolume(instant_kill=true)` sized well beyond the map's own computed bounds (from the BSP's overall AABB, e.g. bounds ±20% padding, floor a few thousand uu below the lowest vertex) - a safety net independent of any per-map trigger_hurt/lava entities, spawned for **every** imported map unconditionally. Verify at B1/B2: deliberately fall off aggressor's bounds in PIE and confirm a quick death, not an endless fall.
+
 Waves: **wave 1** (pipeline bring-up): aggressor, blitzkrieg3, czest1dm + oa_bases3, oa_ctf4ish. **Wave 2** (batch): all remaining extracted + re-extracted pak1 classics; per-map failures logged, never block the batch.
 
 ## Workstream C — Integration & playability
@@ -221,6 +223,36 @@ Waves: **wave 1** (pipeline bring-up): aggressor, blitzkrieg3, czest1dm + oa_bas
   now accounts for this). Full FFA headless regression green after the import.
   **Next**: `ArenaMD3BodyComponent` runtime (the actual Q3 sequencer in C++),
   then wire it into `ArenaCharacter` (C2).
+
+- **C2 done: characters replace Manny in-game.** `AArenaPlayerState` gained
+  `CharacterModel` (ReplicatedUsing) + `TeamId` upgraded to ReplicatedUsing +
+  `OnCharacterInfoChanged` delegate (mirrors the existing bDead/PlayDeathEffects
+  pattern - OnRep doesn't fire on the authoritative host's own view, so
+  `SetCharacterModel`/`SetTeamId` broadcast directly too).
+  `UArenaPlayerModelData::LoadForModel(FName)` resolves a model key to its
+  `PMD_<Model>` asset by convention. `AArenaCharacter::RefreshCharacterModel()`
+  (bound to `OnCharacterInfoChanged`, called from `PossessedBy`/`OnRep_PlayerState`)
+  loads the model, applies the team skin, hides the legacy Manny mesh, and
+  re-attaches `ThirdPersonWeaponMesh` to `MD3BodyComponent->GetWeaponAttach()`
+  at zero-relative (**caught a real bug**: `RefreshWeaponMeshes()` was
+  unconditionally re-applying the Manny-hand_r-socket offset constants on
+  every weapon change, which would have clobbered the MD3 attach point's
+  transform the next time a weapon changed - now conditional on
+  `MD3BodyComponent->HasValidModel()`). `PlayFireEffects`/`MulticastFireFX` ->
+  `NotifyAttack()`; new replicated `DeathVariant` (rolled before `bDead`);
+  `PlayDeathEffects` branches on `HasValidModel()` (MD3 death anim vs.
+  unchanged Manny ragdoll fallback). `ArenaGameCharacter.cpp` Manny dressing
+  stripped (the runtime already hid it whenever MD3 resolved, so this only
+  changes the total-pipeline-failure fallback from "visible Manny" to
+  "invisible" - accepted given all 11 models + the "sarge" default verified
+  working). `ArenaBotSubsystem` now rolls the real OA cast (13 names / 11
+  bodies) and calls `SetCharacterModel`. Verified: headless FFA winner
+  "Angelyss (bot)", CTF flag taken by "Gargoyle (bot)" - the new cast names
+  and per-bot model assignment are live. Live PIE screenshot check was
+  inconclusive at pixel level (bots too small/distant in the default
+  gray-checkerboard `DM_Crossfire` to confirm visually) but showed no
+  crashes/errors through a full match; full visual confirmation deferred to
+  the C1/B1 spikes and final playtest gate.
 
 ## Key risks & fallbacks
 

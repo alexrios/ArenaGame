@@ -44,7 +44,7 @@ void AArenaTeamGameMode::RestartPlayer(AController* NewPlayer)
 	{
 		if (ArenaPS->TeamId == AArenaPlayerState::NoTeam)
 		{
-			ArenaPS->TeamId = CountTeamMembers(0) <= CountTeamMembers(1) ? 0 : 1;
+			ArenaPS->SetTeamId(CountTeamMembers(0) <= CountTeamMembers(1) ? 0 : 1);
 			UE_LOG(LogTemp, Log, TEXT("[Arena] %s joined team %s"),
 				*ArenaPS->GetPlayerName(), TeamNames[ArenaPS->TeamId]);
 		}

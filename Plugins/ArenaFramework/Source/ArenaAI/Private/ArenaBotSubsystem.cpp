@@ -7,15 +7,33 @@
 #include "GameFramework/GameModeBase.h"
 #include "GameFramework/PlayerState.h"
 #include "Modes/ArenaGameMode.h"
+#include "Player/ArenaPlayerState.h"
 #include "Settings/ArenaDeveloperSettings.h"
 #include "TimerManager.h"
 
 namespace
 {
-	const TCHAR* BotNames[] = {
-		TEXT("Sarge"), TEXT("Grunt"), TEXT("Major"), TEXT("Visor"),
-		TEXT("Ranger"), TEXT("Crash"), TEXT("Orbb"), TEXT("Doom"),
-		TEXT("Slash"), TEXT("Anarki"), TEXT("Klesk"), TEXT("Xaero")
+	// OA cast (display name -> body model key). Only 11 of these 13 names map
+	// to a genuine distinct body: "Grism" is a skin of sarge (scripts/bots.txt:
+	// model sarge/classic) and "Hunter" has no body at all (models/players/hnt
+	// is angelyss's shared texture folder, zero .md3 files in any pk3) - see
+	// PLAN_OA_INTEGRATION.md for the full audit. Both reuse another body here,
+	// same idiom stock OA uses (Grunt/S_Marine both = smarine, different skins).
+	struct FBotCast { const TCHAR* Name; const TCHAR* Model; };
+	const FBotCast BotCast[] = {
+		{ TEXT("Sarge"), TEXT("sarge") },
+		{ TEXT("Angelyss"), TEXT("angelyss") },
+		{ TEXT("Major"), TEXT("major") },
+		{ TEXT("Gargoyle"), TEXT("gargoyle") },
+		{ TEXT("Grism"), TEXT("sarge") },
+		{ TEXT("Kyonshi"), TEXT("kyonshi") },
+		{ TEXT("Liz"), TEXT("liz") },
+		{ TEXT("Neko"), TEXT("neko") },
+		{ TEXT("Beret"), TEXT("beret") },
+		{ TEXT("Assassin"), TEXT("assassin") },
+		{ TEXT("Smarine"), TEXT("smarine") },
+		{ TEXT("Sorceress"), TEXT("sorceress") },
+		{ TEXT("Hunter"), TEXT("gargoyle") },
 	};
 
 	FAutoConsoleCommandWithWorldAndArgs GAddBotCommand(
@@ -83,10 +101,12 @@ void UArenaBotSubsystem::SpawnBots(int32 Count, int32 Skill)
 			continue;
 		}
 		Bot->Skill = FMath::Clamp(Skill, 1, 5);
-		if (APlayerState* PS = Bot->GetPlayerState<APlayerState>())
+		if (AArenaPlayerState* PS = Bot->GetPlayerState<AArenaPlayerState>())
 		{
-			const int32 NameIndex = BotsSpawned % UE_ARRAY_COUNT(BotNames);
-			PS->SetPlayerName(FString::Printf(TEXT("%s (bot)"), BotNames[NameIndex]));
+			const int32 CastIndex = BotsSpawned % UE_ARRAY_COUNT(BotCast);
+			const FBotCast& Cast = BotCast[CastIndex];
+			PS->SetPlayerName(FString::Printf(TEXT("%s (bot)"), Cast.Name));
+			PS->SetCharacterModel(FName(Cast.Model));
 		}
 		++BotsSpawned;
 		GameMode->RestartPlayer(Bot);

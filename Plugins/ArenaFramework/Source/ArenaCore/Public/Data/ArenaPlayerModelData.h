@@ -118,6 +118,13 @@ public:
 
 	const FArenaMD3SkinVariant* FindSkinVariant(FName Variant) const;
 
+	// Resolves a model key (e.g. "sarge", any case) to its PMD_<Model> data
+	// asset at /Game/Arena/OA/Players/<Model>/PMD_<Model> - the exact naming
+	// ImportOAAssets.py uses (dest = f'{ROOT}/Players/{model.capitalize()}').
+	// Returns nullptr if the asset doesn't exist (e.g. model not batch-imported
+	// yet - caller should fall back to a known-good default such as "sarge").
+	static UArenaPlayerModelData* LoadForModel(FName ModelKey);
+
 	UPROPERTY(EditDefaultsOnly, Category = "Model")
 	FName ModelName;
 

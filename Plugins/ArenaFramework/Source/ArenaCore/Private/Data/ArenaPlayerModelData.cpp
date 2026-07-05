@@ -19,3 +19,19 @@ const FArenaMD3SkinVariant* UArenaPlayerModelData::FindSkinVariant(FName Variant
 		return Skin.Variant == Variant;
 	});
 }
+
+UArenaPlayerModelData* UArenaPlayerModelData::LoadForModel(FName ModelKey)
+{
+	if (ModelKey.IsNone())
+	{
+		return nullptr;
+	}
+	FString Lower = ModelKey.ToString().ToLower();
+	if (Lower.IsEmpty())
+	{
+		return nullptr;
+	}
+	Lower[0] = FChar::ToUpper(Lower[0]);
+	const FString Path = FString::Printf(TEXT("/Game/Arena/OA/Players/%s/PMD_%s.PMD_%s"), *Lower, *Lower, *Lower);
+	return Cast<UArenaPlayerModelData>(FSoftObjectPath(Path).TryLoad());
+}

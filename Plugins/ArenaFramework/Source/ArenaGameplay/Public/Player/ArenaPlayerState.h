@@ -42,8 +42,17 @@ public:
 	// 0 = Red, 1 = Blue, 255 = none (FFA).
 	static constexpr uint8 NoTeam = 255;
 
-	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Arena|Team")
+	UPROPERTY(ReplicatedUsing = OnRep_TeamId, BlueprintReadOnly, Category = "Arena|Team")
 	uint8 TeamId = 255;
+
+	// Server: sets TeamId and notifies local listeners immediately - OnRep
+	// only fires for REMOTE replication, not the authoritative host's own
+	// view (same reason bDead's server-side path calls PlayDeathEffects()
+	// directly rather than relying solely on OnRep_Dead).
+	void SetTeamId(uint8 NewTeamId);
+
+	UFUNCTION()
+	void OnRep_TeamId();
 
 	bool IsSameTeam(const AArenaPlayerState* Other) const
 	{
@@ -52,6 +61,21 @@ public:
 
 	//~IArenaTeamAgentInterface
 	virtual uint8 GetArenaTeamId() const override { return TeamId; }
+
+	// OA body model key (e.g. "sarge") - UArenaGameUserSettings::PlayerModel
+	// for human players, round-robin assigned for bots (ArenaBotSubsystem).
+	UPROPERTY(ReplicatedUsing = OnRep_CharacterModel, BlueprintReadOnly, Category = "Arena|Character")
+	FName CharacterModel = TEXT("sarge");
+
+	void SetCharacterModel(FName NewModel);
+
+	UFUNCTION()
+	void OnRep_CharacterModel();
+
+	// Fires on CharacterModel or TeamId change (replicated or local
+	// server-authoritative set) - ArenaCharacter listens to refresh its MD3
+	// body's model/skin, including late join and mid-match team change.
+	FSimpleMulticastDelegate OnCharacterInfoChanged;
 
 	// Server-only: award tracking (Excellent = 2 kills < 3s).
 	float LastKillTime = -100.0f;

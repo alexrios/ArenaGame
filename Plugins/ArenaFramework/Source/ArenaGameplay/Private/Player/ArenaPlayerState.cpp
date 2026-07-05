@@ -29,11 +29,34 @@ void AArenaPlayerState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Ou
 	DOREPLIFETIME(AArenaPlayerState, Deaths);
 	DOREPLIFETIME(AArenaPlayerState, TeamId);
 	DOREPLIFETIME(AArenaPlayerState, DuelQueueIndex);
+	DOREPLIFETIME(AArenaPlayerState, CharacterModel);
 }
 
 UAbilitySystemComponent* AArenaPlayerState::GetAbilitySystemComponent() const
 {
 	return GetArenaAbilitySystemComponent();
+}
+
+void AArenaPlayerState::SetTeamId(uint8 NewTeamId)
+{
+	TeamId = NewTeamId;
+	OnCharacterInfoChanged.Broadcast();
+}
+
+void AArenaPlayerState::OnRep_TeamId()
+{
+	OnCharacterInfoChanged.Broadcast();
+}
+
+void AArenaPlayerState::SetCharacterModel(FName NewModel)
+{
+	CharacterModel = NewModel;
+	OnCharacterInfoChanged.Broadcast();
+}
+
+void AArenaPlayerState::OnRep_CharacterModel()
+{
+	OnCharacterInfoChanged.Broadcast();
 }
 
 void AArenaPlayerState::ResetSpawnAttributes()

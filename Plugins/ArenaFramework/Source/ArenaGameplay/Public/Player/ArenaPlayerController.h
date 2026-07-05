@@ -20,4 +20,12 @@ public:
 	// Q3 EV_HIT: your shot landed - flash the hitmarker on this client.
 	UFUNCTION(Client, Unreliable)
 	void ClientHitConfirm();
+
+	//~APlayerController - client-side "I now own this pawn" hook; sends the
+	// locally-configured character model to the server (bots skip this path,
+	// ArenaBotSubsystem sets their PlayerState's CharacterModel directly).
+	virtual void AcknowledgePossession(APawn* P) override;
+
+	UFUNCTION(Server, Reliable)
+	void ServerSetCharacterModel(FName ModelName);
 };

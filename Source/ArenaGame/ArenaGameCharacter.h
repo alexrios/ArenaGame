@@ -6,9 +6,10 @@
 #include "ArenaGameCharacter.generated.h"
 
 /**
- * Project character: AArenaCharacter dressed with the UE5 mannequin so players
- * and bots are visible/animated in multiplayer PIE. Content references live in
- * the project module by design - the ArenaFramework plugin stays asset-free.
+ * Project character override target. The visible body comes entirely from
+ * AArenaCharacter's OA MD3 pipeline now (see RefreshCharacterModel) - this
+ * class exists only so the project can configure a pawn class without
+ * touching the (asset-free by design) ArenaFramework plugin.
  */
 UCLASS()
 class ARENAGAME_API AArenaGameCharacter : public AArenaCharacter

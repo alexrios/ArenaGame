@@ -30,5 +30,10 @@ public:
 	UPROPERTY(Config)
 	float MouseSensitivity = DefaultMouseSensitivity;
 
+	// OA body model key (see Tools/stage_oa_assets.py PLAYER_MODELS) - sent
+	// to the server on possess (AArenaPlayerController::ServerSetCharacterModel).
+	UPROPERTY(Config)
+	FString PlayerModel = TEXT("sarge");
+
 	virtual void SetToDefaults() override;
 };
