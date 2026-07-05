@@ -4,8 +4,16 @@ The prior extraction pass (Saved/OpenArena/assets) is PARTIAL: only 4 of 13
 player models are complete, env/ skyboxes were never extracted, and the
 pak1-maps.pk3 "classic" map pack was never extracted. This script extracts
 exactly the additional prefixes needed (env/, models/players/, sound/player/,
-maps/*.bsp+*.aas, scripts/maps_*.cfg.org, scripts/bots.txt) using stdlib
-zipfile, idempotent (re-running just rewrites the same bytes).
+maps/*.bsp+*.aas, scripts/maps_*.cfg.org, scripts/bots.txt, textures/,
+scripts/*.shader) using stdlib zipfile, idempotent (re-running just rewrites
+the same bytes).
+
+textures/ and scripts/ are included in full: map BSPs reference shader names
+(e.g. textures/e7/e7bricks01) resolved by stage_oa_maps.py against whatever
+image files + .shader scripts are on disk, and different classic maps pull
+from different texture theme sets scattered across pak0/pak4/pak6 - there's
+no small curated subset that covers every map, so this takes the same
+full-prefix approach as maps/*.bsp rather than a per-map allowlist.
 
 Prerequisite (the one manual step - GPLv2 assets are never committed):
 place the OpenArena 0.8.8 baseoa pk3s at
@@ -48,6 +56,8 @@ PREFIXES = (
     'models/gibs/',
     'sound/player/',
     'maps/',
+    'textures/',
+    'scripts/',
 )
 EXACT_FILES = ('scripts/bots.txt',)
 

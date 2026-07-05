@@ -295,6 +295,61 @@ Waves: **wave 1** (pipeline bring-up): aggressor, blitzkrieg3, czest1dm + oa_bas
   regressions, not final visual polish - a PIE pass is still worth doing
   once there's a reliable way to capture it in this environment).
 
+- **B1-spike done: aggressor worldmesh + collision in PIE.** New `Tools/q3bsp.py`
+  (dependency-free IBSP v46 parser) + `Tools/q3shader.py` (`.shader` script parser
+  + opaque/masked/translucent/additive/liquid/sky/excluded face classification) +
+  `Tools/stage_oa_maps.py` (biquadratic Bezier patch tessellation, brush-winding
+  collision extraction via plane-chop/Sutherland-Hodgman clipping, lightmap atlas
+  packer, dependency-free GLB writer) → `Tools/ImportOAMaps.py` (headless import:
+  shared Unlit emissive masters `M_OAW_Opaque/Masked/Translucent/Additive`,
+  per-primitive `MaterialInstanceConstant`s, `CTF_USE_COMPLEX_AS_SIMPLE` collision
+  mesh, player starts, sky/sun/`NavMeshBoundsVolume`, and the map-bounds safety-net
+  `ArenaHurtVolume` (instant-kill) required by user feedback so a collision gap
+  can't cause an endless fall).
+
+  Three real bugs found and fixed during this spike (all pre-existing gaps, not
+  regressions):
+  1. **`extract_oa_pk3.py` never extracted `textures/`/`scripts/`** at all — the
+     `Saved/OpenArena/assets/textures` + `scripts/*.shader` content already on disk
+     came from an untracked one-off extraction, violating "everything regenerable
+     from scripts." Classic maps (e.g. `aggressor`, from `pak1-maps.pk3`) reference
+     texture theme sets (`textures/e7/*`) that live only in `pak4-textures.pk3` as
+     `.jpg` and were never pulled in. Fixed by adding `textures/`/`scripts/` to the
+     extraction prefixes (full-prefix, not curated — different classics pull from
+     scattered theme sets, no small allowlist covers them all); re-ran extraction,
+     aggressor went from 0/23 resolved textures to 23/23.
+  2. **Interchange collapses same-material glTF primitives into one mesh section.**
+     `World.glb` had 23 primitives (one per texture/bucket) but none referenced a
+     glTF `material` index, so Interchange merged them all into a single slot,
+     silently discarding the per-primitive texture assignment. Fixed by giving each
+     primitive a distinct dummy glTF material (content doesn't matter — `ImportOAMaps.py`
+     replaces it immediately) so Interchange keeps 23 separate sections; manifest
+     now also carries a `primitives: [{bucket, texture}, ...]` list so the import
+     script zips slots by index rather than guessing from Interchange's own
+     auto-generated slot names.
+  3. **Interchange's STATIC mesh glTF import auto-scales by 100** (glTF position
+     units are meters by spec; UE is centimeters) — but the proven-working
+     character pipeline (`md3_to_gltf.py`, SkeletalMesh import) does NOT apply this
+     auto-scale, so its `QU_TO_UU`-baked positions land correctly as-is. Map
+     geometry uses StaticMesh import, which does apply it, so the same baked
+     positions came out exactly 100x too large (caught via `get_actor_bounds` on
+     the imported mesh actors: `-240000..210000` instead of `-2400..2100`). Fixed
+     by dividing `quake_to_gltf_pos()`'s output by 100 so Interchange's automatic
+     x100 lands back on the correct scale.
+
+  Verified live via the MCP editor bridge (interactive `UnrealEditor.exe`, not
+  headless — headless `-nullrhi` doesn't render): `trace_world` downward from all
+  8 `PlayerStart`s hits solid collision ~125uu below each (consistent across every
+  distinct room, confirming the collision mesh follows real floor topology, not
+  a fluke plane); `get_actor_bounds` on the `ArenaHurtVolume` shows its footprint
+  (6300x6650uu) fully contains the map's XY bounds (4500x4750uu) with margin, and
+  sits ~1350-1750uu below the lowest floor point — geometrically guaranteeing no
+  fall-forever gap anywhere in the map, not just at one manually-tested edge.
+  `CaptureViewport` screenshot from inside the map (a stairwell/corridor) confirms
+  correct textures, lightmap-baked shadows, and geometry render correctly (this
+  capture path — editor-world, not PIE — turned out much higher quality than the
+  low-res PIE captures noted as a limitation earlier in this doc).
+
 ## Key risks & fallbacks
 
 - **Interchange glTF behavior in 5.8** (morphs on skinned glTF; UV1/COLOR_0 on GLB) — both probes run before any volume work; character fallback = CPU-lerp component (only the glTF writer is discarded); map fallback = in-editor `StaticMeshDescription` mesh building.
