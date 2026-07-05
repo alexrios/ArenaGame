@@ -31,6 +31,7 @@ UArenaWD_Machinegun::UArenaWD_Machinegun()
 	WorldMesh = OAAsset(TEXT("Weapons"), TEXT("SM_W_Machinegun"));
 	MuzzleFlashMesh = OAAsset(TEXT("Weapons/Flash"), TEXT("SM_X_MachinegunFlash"));
 	BarrelMesh = OAAsset(TEXT("Weapons/Barrel"), TEXT("SM_W_MachinegunBarrel"));
+	Icon = OAAsset(TEXT("UI/Icons"), TEXT("T_Icon_W_Machinegun"));
 }
 
 UArenaWD_RocketLauncher::UArenaWD_RocketLauncher()
@@ -52,6 +53,7 @@ UArenaWD_RocketLauncher::UArenaWD_RocketLauncher()
 	MuzzleFlashMesh = OAAsset(TEXT("Weapons/Flash"), TEXT("SM_X_RocketLauncherFlash"));
 	ProjectileMesh = OAAsset(TEXT("Projectiles"), TEXT("SM_P_Rocket"));
 	ExplosionSound = OAAsset(TEXT("Sounds/Weapons"), TEXT("S_Explode_Rocket"));
+	Icon = OAAsset(TEXT("UI/Icons"), TEXT("T_Icon_W_RocketLauncher"));
 }
 
 UArenaWD_Railgun::UArenaWD_Railgun()
@@ -69,6 +71,7 @@ UArenaWD_Railgun::UArenaWD_Railgun()
 	FireSound = OAAsset(TEXT("Sounds/Weapons"), TEXT("S_Fire_Railgun"));
 	WorldMesh = OAAsset(TEXT("Weapons"), TEXT("SM_W_Railgun"));
 	MuzzleFlashMesh = OAAsset(TEXT("Weapons/Flash"), TEXT("SM_X_RailgunFlash"));
+	Icon = OAAsset(TEXT("UI/Icons"), TEXT("T_Icon_W_Railgun"));
 }
 
 UArenaWD_Gauntlet::UArenaWD_Gauntlet()
@@ -84,6 +87,7 @@ UArenaWD_Gauntlet::UArenaWD_Gauntlet()
 	FireSound = OAAsset(TEXT("Sounds/Weapons"), TEXT("S_Fire_Gauntlet"));
 	WorldMesh = OAAsset(TEXT("Weapons"), TEXT("SM_W_Gauntlet"));
 	BarrelMesh = OAAsset(TEXT("Weapons/Barrel"), TEXT("SM_W_GauntletBarrel"));
+	Icon = OAAsset(TEXT("UI/Icons"), TEXT("T_Icon_W_Gauntlet"));
 }
 
 UArenaWD_Shotgun::UArenaWD_Shotgun()
@@ -101,6 +105,7 @@ UArenaWD_Shotgun::UArenaWD_Shotgun()
 	FireSound = OAAsset(TEXT("Sounds/Weapons"), TEXT("S_Fire_Shotgun"));
 	WorldMesh = OAAsset(TEXT("Weapons"), TEXT("SM_W_Shotgun"));
 	MuzzleFlashMesh = OAAsset(TEXT("Weapons/Flash"), TEXT("SM_X_ShotgunFlash"));
+	Icon = OAAsset(TEXT("UI/Icons"), TEXT("T_Icon_W_Shotgun"));
 }
 
 UArenaWD_GrenadeLauncher::UArenaWD_GrenadeLauncher()
@@ -125,6 +130,7 @@ UArenaWD_GrenadeLauncher::UArenaWD_GrenadeLauncher()
 	MuzzleFlashMesh = OAAsset(TEXT("Weapons/Flash"), TEXT("SM_X_GrenadeLauncherFlash"));
 	ProjectileMesh = OAAsset(TEXT("Projectiles"), TEXT("SM_P_Grenade"));
 	ExplosionSound = OAAsset(TEXT("Sounds/Weapons"), TEXT("S_Explode_Rocket"));
+	Icon = OAAsset(TEXT("UI/Icons"), TEXT("T_Icon_W_GrenadeLauncher"));
 }
 
 UArenaWD_LightningGun::UArenaWD_LightningGun()
@@ -140,6 +146,7 @@ UArenaWD_LightningGun::UArenaWD_LightningGun()
 	// No per-pulse sound: 20 Hz spam - the looping beam audio comes with the cue pass.
 	WorldMesh = OAAsset(TEXT("Weapons"), TEXT("SM_W_LightningGun"));
 	MuzzleFlashMesh = OAAsset(TEXT("Weapons/Flash"), TEXT("SM_X_LightningGunFlash"));
+	Icon = OAAsset(TEXT("UI/Icons"), TEXT("T_Icon_W_LightningGun"));
 }
 
 UArenaWD_PlasmaGun::UArenaWD_PlasmaGun()
@@ -160,4 +167,5 @@ UArenaWD_PlasmaGun::UArenaWD_PlasmaGun()
 	WorldMesh = OAAsset(TEXT("Weapons"), TEXT("SM_W_PlasmaGun"));
 	MuzzleFlashMesh = OAAsset(TEXT("Weapons/Flash"), TEXT("SM_X_PlasmaGunFlash"));
 	ExplosionSound = OAAsset(TEXT("Sounds/Weapons"), TEXT("S_Explode_Plasma"));
+	Icon = OAAsset(TEXT("UI/Icons"), TEXT("T_Icon_W_PlasmaGun"));
 }

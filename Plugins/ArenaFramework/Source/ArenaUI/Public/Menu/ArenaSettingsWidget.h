@@ -35,6 +35,7 @@ protected:
 
 	UFUNCTION() void OnFovChanged(float Value);
 	UFUNCTION() void OnSensitivityChanged(float Value);
+	UFUNCTION() void OnCrosshairChanged(float Value);
 	UFUNCTION() void OnBindingClicked();
 	UFUNCTION() void OnResetDefaults();
 	UFUNCTION() void OnBack();
@@ -60,6 +61,8 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UTextBlock> FovValueText;
 	UPROPERTY(Transient) TObjectPtr<USlider> SensitivitySlider;
 	UPROPERTY(Transient) TObjectPtr<UTextBlock> SensitivityValueText;
+	UPROPERTY(Transient) TObjectPtr<USlider> CrosshairSlider;
+	UPROPERTY(Transient) TObjectPtr<UTextBlock> CrosshairValueText;
 
 	// Per FArenaDefaultInputLayout::BindingRows() index: the label inside that
 	// row's rebind button, and the button itself (UButton::OnClicked carries no

@@ -274,6 +274,27 @@ Waves: **wave 1** (pipeline bring-up): aggressor, blitzkrieg3, czest1dm + oa_bas
   headless FFA (winner "Major (bot)") + CTF (flag taken by "Angelyss (bot)")
   regression before committing.
 
+- **H1 done (HUD core; menu map enumeration deferred to B2).** `ArenaDebugHUD`
+  gained a lazy `TMap<FString, UTexture2D*>` texture cache + `DrawIcon()`
+  (`Canvas->K2_DrawTexture`), used for: a real crosshair (`T_Crosshair_A..J`
+  by `UArenaGameUserSettings::CrosshairIndex`, replacing the placeholder
+  white dot), a weapon bar (owned weapons' `Icon` + ammo count, `T_Select`
+  highlight on the current one), HP/AP icons next to the existing text, and
+  24px scoreboard portraits (`T_Portrait_<Model>[_Red|_Blue]` keyed off each
+  row's `CharacterModel`+`TeamId`). `UArenaItemDefinition::Icon` and
+  `UArenaWeaponDefinition::Icon` wired for every item/weapon CDO from the S0
+  icon staging. `ArenaSettingsWidget` (fully C++-constructed panel, no UMG
+  Blueprint needed) gained a "Crosshair" slider mirroring the existing FOV/
+  sensitivity row pattern. Hit sound wired into `ClientHitConfirm` (`S_HitConfirm`,
+  `PlaySound2D`). **Menu map enumeration deferred to B2**: replacing the
+  hardcoded 3-map combo with an AssetRegistry scan is meaningless to implement
+  or test before B2 actually produces `/Game/Arena/Maps/OA/*` levels to
+  discover - doing it now would scan the exact same 3 hardcoded maps.
+  Verified: full FFA + CTF headless regression green (canvas draws don't
+  meaningfully exercise under `-nullrhi`, so this confirms no crashes/logic
+  regressions, not final visual polish - a PIE pass is still worth doing
+  once there's a reliable way to capture it in this environment).
+
 ## Key risks & fallbacks
 
 - **Interchange glTF behavior in 5.8** (morphs on skinned glTF; UV1/COLOR_0 on GLB) — both probes run before any volume work; character fallback = CPU-lerp component (only the glTF writer is discarded); map fallback = in-editor `StaticMeshDescription` mesh building.

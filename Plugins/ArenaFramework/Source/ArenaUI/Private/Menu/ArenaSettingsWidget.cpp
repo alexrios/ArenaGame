@@ -22,6 +22,8 @@ namespace
 	constexpr float MaxFov = 130.0f;
 	constexpr float MinSensitivity = 0.1f;
 	constexpr float MaxSensitivity = 5.0f;
+	constexpr float MinCrosshair = 0.0f;
+	constexpr float MaxCrosshair = 9.0f; // T_Crosshair_A..J
 
 	FText KeyDisplay(const FKey& Key)
 	{
@@ -65,6 +67,13 @@ void UArenaSettingsWidget::BuildPanel(UVerticalBox* Column)
 		GET_FUNCTION_NAME_CHECKED(UArenaSettingsWidget, OnSensitivityChanged),
 		MutableView(SensitivitySlider), MutableView(SensitivityValueText));
 	SensitivityValueText->SetText(FText::FromString(FString::Printf(TEXT("%.2f"), Sensitivity)));
+
+	const int32 CrosshairIndex = Settings ? Settings->CrosshairIndex : 0;
+	BuildSliderRow(Column, TEXT("Crosshair"), MinCrosshair, MaxCrosshair, static_cast<float>(CrosshairIndex),
+		GET_FUNCTION_NAME_CHECKED(UArenaSettingsWidget, OnCrosshairChanged),
+		MutableView(CrosshairSlider), MutableView(CrosshairValueText));
+	CrosshairSlider->SetStepSize(1.0f);
+	CrosshairValueText->SetText(FText::FromString(FString::Printf(TEXT("%c"), TCHAR('A' + CrosshairIndex))));
 
 	AddTitle(Column, TEXT("KEY BINDINGS"), 22);
 	BuildBindingRows(Column);
@@ -295,6 +304,16 @@ void UArenaSettingsWidget::OnSensitivityChanged(float Value)
 	SensitivityValueText->SetText(FText::FromString(FString::Printf(TEXT("%.2f"), Value)));
 }
 
+void UArenaSettingsWidget::OnCrosshairChanged(float Value)
+{
+	const int32 Index = FMath::RoundToInt(Value);
+	if (UArenaGameUserSettings* Settings = UArenaGameUserSettings::Get())
+	{
+		Settings->CrosshairIndex = Index;
+	}
+	CrosshairValueText->SetText(FText::FromString(FString::Printf(TEXT("%c"), TCHAR('A' + Index))));
+}
+
 void UArenaSettingsWidget::ApplyToPawn()
 {
 	if (AArenaCharacter* Character = Cast<AArenaCharacter>(GetOwningPlayerPawn()))
@@ -320,6 +339,9 @@ void UArenaSettingsWidget::OnResetDefaults()
 		SensitivitySlider->SetValue(Settings->MouseSensitivity);
 		SensitivityValueText->SetText(FText::FromString(
 			FString::Printf(TEXT("%.2f"), Settings->MouseSensitivity)));
+		Settings->CrosshairIndex = 0;
+		CrosshairSlider->SetValue(0.0f);
+		CrosshairValueText->SetText(FText::FromString(TEXT("A")));
 	}
 	ArmedRow = INDEX_NONE;
 	RefreshBindingLabels();

@@ -7,6 +7,7 @@
 #include "Data/ArenaWeaponDefinition.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
+#include "Engine/Texture2D.h"
 #include "EngineUtils.h"
 #include "Modes/ArenaFlag.h"
 #include "GameFramework/GameMode.h"
@@ -14,7 +15,21 @@
 #include "Modes/ArenaGameState.h"
 #include "Player/ArenaCharacter.h"
 #include "Player/ArenaPlayerState.h"
+#include "Settings/ArenaGameUserSettings.h"
 #include "Weapons/ArenaWeaponComponent.h"
+
+namespace
+{
+	FString CapitalizeModel(FName Model)
+	{
+		FString S = Model.ToString().ToLower();
+		if (!S.IsEmpty())
+		{
+			S[0] = FChar::ToUpper(S[0]);
+		}
+		return S;
+	}
+}
 
 void AArenaDebugHUD::DrawTextLine(const FString& Text, float X, float Y, const FLinearColor& Color, bool bLarge, bool bCenterX)
 {
@@ -26,6 +41,92 @@ void AArenaDebugHUD::DrawTextLine(const FString& Text, float X, float Y, const F
 		Item.bCentreX = true;
 	}
 	Canvas->DrawItem(Item);
+}
+
+UTexture2D* AArenaDebugHUD::GetCachedTexture(const FString& AssetPath)
+{
+	if (TObjectPtr<UTexture2D>* Found = TextureCache.Find(AssetPath))
+	{
+		return *Found;
+	}
+	UTexture2D* Loaded = Cast<UTexture2D>(FSoftObjectPath(AssetPath).TryLoad());
+	TextureCache.Add(AssetPath, Loaded);
+	return Loaded;
+}
+
+void AArenaDebugHUD::DrawIcon(UTexture2D* Texture, float X, float Y, float Size, const FLinearColor& Tint)
+{
+	if (Texture && Canvas)
+	{
+		Canvas->K2_DrawTexture(Texture, FVector2D(X, Y), FVector2D(Size, Size), FVector2D::ZeroVector,
+			FVector2D::UnitVector, Tint);
+	}
+}
+
+void AArenaDebugHUD::DrawCrosshair()
+{
+	const UArenaGameUserSettings* Settings = UArenaGameUserSettings::Get();
+	const int32 Index = Settings ? FMath::Clamp(Settings->CrosshairIndex, 0, 9) : 0;
+	const TCHAR Letter = TCHAR('a' + Index);
+	UTexture2D* Crosshair = GetCachedTexture(
+		FString::Printf(TEXT("/Game/Arena/OA/UI/Crosshairs/T_Crosshair_%c.T_Crosshair_%c"),
+			FChar::ToUpper(Letter), FChar::ToUpper(Letter)));
+	if (Crosshair)
+	{
+		DrawIcon(Crosshair, Canvas->SizeX * 0.5f - 16.0f, Canvas->SizeY * 0.5f - 16.0f, 32.0f);
+	}
+	else
+	{
+		// Fallback while icons aren't imported yet (pre-S0-import checkouts).
+		DrawRect(FLinearColor::White, Canvas->SizeX * 0.5f - 2.0f, Canvas->SizeY * 0.5f - 2.0f, 4.0f, 4.0f);
+	}
+}
+
+void AArenaDebugHUD::DrawWeaponBar(const APawn* Pawn)
+{
+	const AArenaCharacter* Character = Cast<AArenaCharacter>(Pawn);
+	const UArenaWeaponComponent* WeaponComp = Character ? Character->GetWeaponComponent() : nullptr;
+	if (!WeaponComp)
+	{
+		return;
+	}
+	const AArenaPlayerState* ArenaPS = Pawn->GetPlayerState<AArenaPlayerState>();
+	const UAbilitySystemComponent* ASC = ArenaPS ? ArenaPS->GetArenaAbilitySystemComponent() : nullptr;
+	const UArenaWeaponDefinition* Current = WeaponComp->GetCurrentWeapon();
+
+	const TArray<TSubclassOf<UArenaWeaponDefinition>>& Weapons = WeaponComp->GetWeapons();
+	const float IconSize = 36.0f;
+	const float Spacing = 44.0f;
+	const float TotalWidth = Weapons.Num() * Spacing;
+	float X = Canvas->SizeX - 40.0f - TotalWidth;
+	const float Y = Canvas->SizeY - 150.0f;
+
+	UTexture2D* SelectTex = GetCachedTexture(TEXT("/Game/Arena/OA/UI/HUD/T_Select.T_Select"));
+
+	for (const TSubclassOf<UArenaWeaponDefinition>& WeaponClass : Weapons)
+	{
+		const UArenaWeaponDefinition* Weapon = WeaponClass ? WeaponClass->GetDefaultObject<UArenaWeaponDefinition>() : nullptr;
+		if (!Weapon)
+		{
+			X += Spacing;
+			continue;
+		}
+		if (Weapon == Current && SelectTex)
+		{
+			DrawIcon(SelectTex, X - 4.0f, Y - 4.0f, IconSize + 8.0f);
+		}
+		if (UTexture2D* Icon = GetCachedTexture(Weapon->Icon.ToString()))
+		{
+			DrawIcon(Icon, X, Y, IconSize);
+		}
+		if (Weapon->AmmoAttribute.IsValid() && ASC)
+		{
+			const float Ammo = ASC->GetNumericAttribute(Weapon->AmmoAttribute);
+			DrawTextLine(FString::Printf(TEXT("%.0f"), Ammo), X + IconSize * 0.5f, Y + IconSize + 2.0f,
+				FLinearColor::White, false, true);
+		}
+		X += Spacing;
+	}
 }
 
 void AArenaDebugHUD::DrawHUD()
@@ -69,7 +170,8 @@ void AArenaDebugHUD::DrawStatusCluster(const APawn* Pawn)
 		LateralSpeed, LateralSpeed / 3.125f, Velocity.Z),
 		Canvas->SizeX * 0.5f, Canvas->SizeY - 60.0f, FLinearColor::Green, false, true);
 
-	DrawRect(FLinearColor::White, Canvas->SizeX * 0.5f - 2.0f, Canvas->SizeY * 0.5f - 2.0f, 4.0f, 4.0f);
+	DrawCrosshair();
+	DrawWeaponBar(Pawn);
 
 	// Hitmarker: four diagonal ticks for 0.2s after a confirmed hit.
 	if (GetWorld()->GetTimeSeconds() - LastHitConfirmTime < 0.2f)
@@ -94,6 +196,14 @@ void AArenaDebugHUD::DrawStatusCluster(const APawn* Pawn)
 		Health < 25.0f ? FLinearColor::Red :
 		Health < 50.0f ? FLinearColor::Yellow : FLinearColor::White;
 
+	if (UTexture2D* HealthIcon = GetCachedTexture(TEXT("/Game/Arena/OA/UI/Icons/T_Icon_H_Medium.T_Icon_H_Medium")))
+	{
+		DrawIcon(HealthIcon, Canvas->SizeX * 0.5f - 230.0f, Canvas->SizeY - 104.0f, 28.0f, HealthColor);
+	}
+	if (UTexture2D* ArmorIcon = GetCachedTexture(TEXT("/Game/Arena/OA/UI/Icons/T_Icon_AR_Yellow.T_Icon_AR_Yellow")))
+	{
+		DrawIcon(ArmorIcon, Canvas->SizeX * 0.5f - 40.0f, Canvas->SizeY - 104.0f, 28.0f);
+	}
 	DrawTextLine(FString::Printf(TEXT("HP %3.0f   AP %3.0f"), Health, Armor),
 		Canvas->SizeX * 0.5f - 200.0f, Canvas->SizeY - 100.0f, HealthColor, true);
 
@@ -266,11 +376,21 @@ void AArenaDebugHUD::DrawScoreboard()
 		const FLinearColor RowColor =
 			PS->TeamId == 0 ? FLinearColor::Red :
 			PS->TeamId == 1 ? FLinearColor(0.3f, 0.5f, 1.0f) : FLinearColor::White;
+
+		const FString Suffix = PS->TeamId == 0 ? TEXT("_Red") : PS->TeamId == 1 ? TEXT("_Blue") : TEXT("");
+		const FString ModelName = CapitalizeModel(PS->CharacterModel);
+		const FString PortraitName = FString::Printf(TEXT("T_Portrait_%s%s"), *ModelName, *Suffix);
+		if (UTexture2D* Portrait = GetCachedTexture(
+			FString::Printf(TEXT("/Game/Arena/OA/UI/Portraits/%s.%s"), *PortraitName, *PortraitName)))
+		{
+			DrawIcon(Portrait, Canvas->SizeX * 0.5f - 280.0f, Y - 2.0f, 24.0f);
+		}
+
 		DrawTextLine(FString::Printf(TEXT("%-20s %5d %7d %8d %6d"),
 			*PS->GetPlayerName().Left(20), FMath::RoundToInt(PS->GetScore()),
 			PS->Kills, PS->Deaths, FMath::RoundToInt(PS->GetPingInMilliseconds())),
 			Canvas->SizeX * 0.5f, Y, RowColor, false, true);
-		Y += 22.0f;
+		Y += 26.0f;
 	}
 }
 

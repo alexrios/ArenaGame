@@ -35,4 +35,16 @@ protected:
 	void DrawResults();
 
 	void DrawTextLine(const FString& Text, float X, float Y, const FLinearColor& Color, bool bLarge = false, bool bCenterX = false);
+
+	// Lazy texture cache (icons/crosshairs/portraits, Tools/stage_oa_assets.py
+	// TEXTURES2D) - loaded once per HUD instance, not per-frame.
+	UTexture2D* GetCachedTexture(const FString& AssetPath);
+	void DrawIcon(UTexture2D* Texture, float X, float Y, float Size, const FLinearColor& Tint = FLinearColor::White);
+
+	void DrawCrosshair();
+	void DrawWeaponBar(const APawn* Pawn);
+
+private:
+	UPROPERTY(Transient)
+	TMap<FString, TObjectPtr<UTexture2D>> TextureCache;
 };

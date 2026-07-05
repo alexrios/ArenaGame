@@ -35,5 +35,9 @@ public:
 	UPROPERTY(Config)
 	FString PlayerModel = TEXT("sarge");
 
+	// Index into the 10 OA crosshairs (T_Crosshair_A..J, Tools/stage_oa_assets.py TEXTURES2D).
+	UPROPERTY(Config)
+	int32 CrosshairIndex = 0;
+
 	virtual void SetToDefaults() override;
 };
