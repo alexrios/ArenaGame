@@ -140,6 +140,38 @@ abort the run — see the log markers above.
     silent after one track.
   - Deliberately fall off an imported map's edge and confirm a quick death, not an endless fall.
 
+## Known issues (automated eval, 2026-07-06)
+
+A build + headless-playtest + 8-dimension code-review pass (72 agents, adversarially verified; 37/38
+findings confirmed) turned up one critical, playtest-only bug and several high-severity code bugs worth
+fixing before the human playtest pass called for above:
+
+- **Critical (found by playtest, not code review):** CTF on the imported OA map `oa_bases3` hangs -
+  in a 25-minute headless match it reached `warmup over - FIGHT` exactly once and never resolved (no
+  flag TAKEN/CAPTURED/DROPPED/RETURNED events, no timelimit/capturelimit end), while every other match
+  (hand-authored and the other real OA map, `aggressor`) completed 10+ full rounds in the same window.
+  `LogCharacterMovement: ... is stuck and failed to move!` warnings against static collision climbed to
+  798 (vs. 0-11 elsewhere), with one bot wedged in place for 1700+ consecutive ticks. Likely contributor:
+  `Tools/stage_oa_maps.py`'s brush-to-collision winding is inverted (CW instead of CCW) for every
+  imported OA map, tolerated by Chaos for ordinary blocking but not sufficient to explain the size of the
+  gap vs. `aggressor` - `oa_bases3` probably also has its own degenerate collision geometry. Don't list it
+  as a playable CTF option until someone inspects its collision mesh directly.
+- **High severity bugs:** knockback/teleport friction-lockout state (`ArenaCharacterMovementComponent`)
+  isn't carried in a custom `FSavedMove`, so it desyncs client vs. server on every hit or teleport for
+  non-host clients; picking up a new weapon (`ArenaWeaponComponent::AddWeapon`, auto-equip path) skips
+  the switch lockout entirely, letting it fire instantly; a flag carrier who disconnects (not dies)
+  leaves that flag stuck forever (`ArenaFlag` has no Logout/EndPlay hook); a live Duel match can never
+  end if one of the two active duelers disconnects (`ArenaDuelGameMode::CheckWinConditions` bails before
+  checking fraglimit/timelimit); closing the Settings overlay never restores keyboard focus, permanently
+  breaking the Escape/P pause-menu shortcut until the mouse is used (`ArenaSettingsWidget`).
+- **Environment note:** this checkout's `Content/` only has 2 of the 72 documented OA maps and a partial
+  OA asset set regenerated (harmless today - gameplay logic tolerates the missing meshes/sounds without
+  crashing - but worth a full `python Tools/regen_all.py` before trusting map/asset completeness again).
+
+12 bugs, 18 risks, and 7 optimizations total came out of the code-review pass; the above are just the
+critical/high ones. Full findings (file:line, repro scenario, suggested fix for each) are not checked into
+the repo - re-run the same review methodology to regenerate them if needed.
+
 ## Known deferred work
 
 Lag-compensated hitscan rewind, spectator camera for the duel queue, weapon drop on death,
