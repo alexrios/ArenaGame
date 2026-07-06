@@ -9,17 +9,20 @@ Feel constants and why they changed: `TUNING.md`.
 Full migration plan + extracted Q3 value tables (weapons/items/damage, file:line cited):
 `C:\Users\T-GAMER\.claude\plans\i-want-to-migrate-concurrent-hearth.md`.
 
-## Status (2026-07-05)
+## Status (2026-07-06)
 
-All planned milestones complete and tagged: `m0` (bootstrap) → `m1` (movement) → `m2` (combat
-core) → `m3` (full roster/economy) → `m4` (FFA loop) → `m5` (bots) → `m6` (TDM/Duel) → `m7` (CTF)
-→ `m8` (awards/regen/hit-confirm), plus `backlog-1` (warmup, duel loser-queue, rail penetration,
-dry-fire, gib, flag tint, nav links, CTF plinth nav fix, carrier escort) and the UI/UX flow
-(menu → create game → warmup → match → end-game screen, pause menu).
+All planned milestones complete, including the full OpenArena asset-integration pass
+(`PLAN_OA_INTEGRATION.md`): `m0`-`m8` + `backlog-1` (original framework/gameplay build-out), then
+Workstreams A/B/C (animated OA player characters replacing Manny, real Q3 BSP maps with full
+entity/navmesh support replacing greybox levels, first-person weapon presentation, HUD/bot glue),
+A1 (announcer/footsteps/music/pain/death voices), P1 (in-settings model picker + portraits, OA
+bot roster), P2 (gib meshes + physics), and R (this regen gate).
 
-**Everything is machine-verified (headless bot matches). Still needs a human playtest pass:**
-M1 movement-feel checklist, rocket-jump feel, latency behavior as a PIE client, and click-through
-of the menu flow (create game, Escape menu — use **P** in PIE, rematch button).
+**Everything is machine-verified (headless bot matches + scripted regen, see below). Still needs
+a human playtest pass:** M1 movement-feel checklist, rocket-jump feel, latency behavior as a PIE
+client, click-through of the menu flow (create game, Escape menu — use **P** in PIE, rematch
+button), and the OA-specific checklist under **Testing discipline** below (model selection,
+gib visuals, real-map traversal, audio).
 
 ## Layout
 
@@ -36,20 +39,36 @@ of the menu flow (create game, Escape menu — use **P** in PIE, rematch button)
     via EnhancedInputUserSettings, FOV/sensitivity via `UArenaGameUserSettings`), end-game
     screen, match HUD
     (`AArenaGameHUD`, injected via `ArenaDeveloperSettings::MatchHUDClassOverride`).
-- `Source/ArenaGame/` — thin project shell (mannequin-dressed character).
+- `Source/ArenaGame/` — thin project shell (mannequin-dressed character, unused at runtime now
+  that `UArenaMD3BodyComponent` renders every real player/bot).
 - `Content/Arena/Maps/` — `L_MainMenu` (default scene), `L_MovementGym` (regression fixture),
-  `DM_Crossfire` (FFA/TDM/Duel), `CTF_Face` (two-base CTF).
-- `Tools/` — `mcp.sh` (Unreal MCP HTTP bridge) and the idempotent map-authoring scripts
-  (`Create*.py`, run headless; they purge and rebuild their level including the RecastNavMesh).
-- `Content/Arena/OA/` — machine-generated OpenArena asset pass (GPLv2 content, kept out of
-  the plugin). Pipeline: `Tools/stage_oa_assets.py` (system Python; extracts curated MD3
-  models/textures/sounds from `Saved/OpenArena/assets`, converts MD3→OBJ via
-  `Tools/md3_to_obj.py` with the 3.125 scale baked in, resolves Q3 shader scripts to
-  textures, writes `staging/manifest.json`) then `Tools/ImportOAAssets.py` (in-editor
-  Python, headless; purges `/Game/Arena/OA`, imports meshes/textures/sounds, builds one
-  BaseColor material per texture and assigns per-surface). C++ CDO defaults point at the
-  imported assets by soft path (pickup meshes+sounds, weapon fire/explosion sounds,
-  rocket/grenade projectile meshes, CTF flag models).
+  `DM_Crossfire` (FFA/TDM/Duel), `CTF_Face` (two-base CTF); `Content/Arena/Maps/OA/<map>` —
+  every imported OA map (`aggressor`, `oa_dm1-7`, `oa_bases3`, `ctf_gate1`, etc.), each a
+  playable level with the full Q3 entity kit (pickups, teleporters, jump pads, CTF flags/spawns,
+  a map-bounds kill volume) and a baked `RecastNavMesh` for bots.
+- `Tools/` — `mcp.sh` (Unreal MCP HTTP bridge), the idempotent map-authoring scripts (`Create*.py`,
+  run headless; they purge and rebuild their level including the RecastNavMesh), and
+  `regen_all.py` (the full clean-checkout pipeline below).
+- `Content/Arena/OA/` — machine-generated OpenArena **character/pickup/weapon** asset pass
+  (GPLv2 content, kept out of the plugin). Pipeline: `Tools/stage_oa_assets.py` (system Python;
+  extracts all 11 playable MD3 models + 11 gib parts + weapons/items/icons/portraits from
+  `Saved/OpenArena/assets`, converts MD3→OBJ/glTF via `Tools/md3_to_obj.py`/`md3_to_gltf.py`
+  with the 3.125 scale baked in, resolves Q3 shader scripts + `animation.cfg`/`bots.txt` to real
+  per-model footstep classes and bot names, writes `staging/manifest.json`) then
+  `Tools/ImportOAAssets.py` (in-editor Python, headless; purges `/Game/Arena/OA`, imports
+  skeletal/static meshes/textures/sounds, builds one Unlit BaseColor material per texture and
+  assigns per-surface, sets `used_with_*` mesh usage flags explicitly since headless creation
+  skips the editor's interactive auto-detect). C++ CDO defaults point at the imported assets by
+  soft path (pickup meshes+sounds, weapon fire/explosion sounds, projectile meshes, CTF flag
+  models, portraits, gib meshes/sounds).
+- `Content/Arena/OAMaps/` — machine-generated OpenArena **map** asset pass. Pipeline:
+  `Tools/q3bsp.py` (dependency-free IBSP v46 parser) + `Tools/q3shader.py` (`.shader` resolution)
+  + `Tools/stage_oa_maps.py` (patch tessellation, brush-winding collision extraction, lightmap
+  atlas packing, dependency-free GLB writer) → `Tools/ImportOAMaps.py` (in-editor Python,
+  headless, per-map idempotent; builds Unlit emissive masters with a tunable `Overbright` scalar,
+  spawns the resolved entity kit, SkyLight/sun, `NavMeshBoundsVolume`, and a map-bounds
+  instant-kill volume sized off the BSP's own AABB — Q3 has no engine-level "fell out of the
+  world" safety net, so imported maps need an explicit one).
 
 ## Build & run
 
@@ -71,8 +90,35 @@ Travel URL options (also produced by the create-game screen): `?game=ffa|tdm|due
 (`Config/DefaultGame.ini`).
 
 Useful log markers for verification: `[Arena] warmup:` / `warmup over - FIGHT` /
-`[Arena][CTF]` flag events / `[Arena][Duel]` queue rotation / `MATCH OVER - winner:`.
+`[Arena][CTF]` flag events / `[Arena][Duel]` queue rotation / `MATCH OVER - winner:` /
+`[Arena] gibbed: spawned N/8 debris pieces` / `[Arena] mesh <name>` and `[OA] FAILED mesh <name>`
+(per-asset import outcome — a handful of logged failures across dozens of maps/models is
+expected and non-blocking, not a regression; see `regen_all.py` below).
 Bot diagnostics are `Verbose` — enable with `-LogCmds="LogTemp Verbose"`.
+
+## Regen from a clean checkout
+
+`Content/` and all of `Saved/OpenArena/` except `Saved/OpenArena/zip/` are entirely
+machine-generated and git-ignored — nothing there is precious, and nothing outside scripts
+should ever be load-bearing. `Tools/regen_all.py` is the single scripted proof of that:
+
+```powershell
+# One manual prerequisite (GPLv2 assets are never committed) - place the OA 0.8.8 baseoa pk3s at:
+#   Saved/OpenArena/zip/openarena-0.8.8/baseoa/*.pk3
+#   (pak0, pak1-maps, pak2-players, pak2-players-mature, pak4-textures, pak5-TA, pak6-misc,
+#    pak6-patch085, pak6-patch088)
+
+python Tools/regen_all.py            # full regen: wipes Content/+staging, rebuilds everything,
+                                      # then a headless ffa/tdm/duel/ctf smoke matrix
+python Tools/regen_all.py --quick    # reduced map set, for iterating on the script itself
+```
+
+Order: wipe `Content/` + `Saved/OpenArena/{assets,staging,staging_maps}` → `extract_oa_pk3.py` →
+`stage_oa_assets.py` → `stage_oa_maps.py all` → `ImportOAAssets.py` → `ImportOAMaps.py` →
+all five `Create*.py` levels → a headless smoke match per game mode, log-grepped for
+`MATCH OVER`. Aborts on the first stage that crashes or exits non-zero; per-item import
+failures (one bad map or model out of dozens) are logged by the underlying scripts but don't
+abort the run — see the log markers above.
 
 ## Testing discipline
 
@@ -81,12 +127,25 @@ Bot diagnostics are `Verbose` — enable with `-LogCmds="LogTemp Verbose"`.
 - Movement changes: run the `L_MovementGym` checklist (speeds/steps/gaps/pads/teleporters).
 - Editor opens on `L_MainMenu`; PIE there boots the whole menu → match flow (Escape is eaten
   by PIE — the in-match menu is also on **P**).
+- **OA integration checklist** (human pass — headless bot matches can't see or hear any of this):
+  - Settings screen: the Model combo lists all 11 bodies, the portrait preview updates on
+    selection, and a mid-match change reskins your pawn live (no respawn needed).
+  - Play a match on at least one imported OA map (`aggressor`, or any `oa_*`/`ctf_*` level under
+    the menu's map list) instead of just the hand-authored arenas — real BSP collision, textures,
+    and lighting feel different from a greybox pass.
+  - Get yourself gibbed (rocket/splash overkill, or a `trigger_hurt` lava/slime brush) and confirm
+    debris actually flies (not just the body vanishing).
+  - Audio pass: footsteps vary appropriately underfoot, pain/death voice lines play, the announcer
+    calls Fight/Excellent/Humiliation/YouWin/YouLose, and background music loops instead of going
+    silent after one track.
+  - Deliberately fall off an imported map's edge and confirm a quick death, not an endless fall.
 
 ## Known deferred work
 
-Announcer + medal
-audio (Excellent/Humiliation currently kill-feed text), proper gib cue (currently ragdoll
-burst), lag-compensated hitscan rewind, spectator camera for the duel queue, weapon drop on
-death. OpenArena asset pass leftovers: attach `WorldMesh` to the character (weapons are
-still invisible in hand — the pickup/world meshes are done), player models, muzzle/impact
-VFX (GameplayCue pass), lightning beam loop, per-weapon HUD icons (OA icons not imported yet).
+Lag-compensated hitscan rewind, spectator camera for the duel queue, weapon drop on death,
+blood decals/VFX (needs impact-location multicast — would break the assets-as-code regime as
+currently structured, explicitly deferred rather than half-built), muzzle/impact VFX
+(GameplayCue pass), lightning beam loop. A harmless pre-existing log warning
+(`GetSocketInfoByName(hand_r): No SkeletalMesh for Component(CharacterMesh0)`, spammed every
+tick since the base `ACharacter` mesh has been intentionally unused since real players moved to
+`UArenaMD3BodyComponent`) is noted in `PLAN_OA_INTEGRATION.md`'s P2 section but not yet cleaned up.

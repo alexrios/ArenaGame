@@ -705,6 +705,72 @@ Waves: **wave 1** (pipeline bring-up): aggressor, blitzkrieg3, czest1dm + oa_bas
   Harmless log spam, not a crash; left for a future cleanup pass rather than
   chased here.
 
+- **R done: regen-from-clean-checkout gate + README update.** New
+  `Tools/regen_all.py` orchestrates the whole chain in one command: wipe
+  `Content/` + `Saved/OpenArena/{assets,staging,staging_maps}` (never
+  `Saved/OpenArena/zip/` - that's the one manual prerequisite, not an output)
+  → `extract_oa_pk3.py` → `stage_oa_assets.py` → `stage_oa_maps.py all` →
+  `ImportOAAssets.py` → `ImportOAMaps.py` → all five `Create*.py` levels → a
+  headless ffa/tdm/duel/ctf smoke matrix, aborting on the first crash or
+  non-zero exit but tolerating the per-item logged failures this project has
+  always accepted (B3/C3's "batch resilience, log don't block" policy) since
+  a single bad map or model out of dozens isn't the same failure as the
+  pipeline itself being broken. `--quick` limits `ImportOAMaps.py` to two
+  representative maps for fast iteration on the script itself; every other
+  stage - including `stage_oa_maps.py`, which processes every extracted map's
+  BSP/patches/collision/GLB regardless of `--quick` - always runs at full
+  scale.
+
+  Two real bugs found and fixed while getting this to actually pass, both in
+  the harness rather than the game:
+  1. **Smoke-match stages never returned.** `-unattended` matches auto-rematch
+     forever once they hit their limit - the process doesn't exit on its own,
+     so blocking on `subprocess.run()` (fine for every other stage, which are
+     genuinely one-shot editor scripts) hung indefinitely. Confirmed live: an
+     FFA smoke match ran for 49 minutes and was still happily replaying itself
+     when killed by hand. Fixed by launching smoke matches with `Popen`,
+     watching stdout for the expected marker (or a crash signature), and
+     terminating the process ourselves the moment it appears.
+  2. **The fix's own timeout didn't fire when it should have.** The first
+     version polled via a plain `readline()` loop, checking the wall-clock
+     budget only *between* calls - but `readline()` blocks until a line
+     actually arrives, so a slow stretch with sparse output (e.g. editor
+     startup right after the previous smoke match's process was just killed)
+     could silently eat the whole timeout before the check ever ran. This
+     surfaced as a false failure on the Duel smoke test: a standalone
+     debug run of the exact same travel URL reached `MATCH OVER` in ~15
+     seconds (bots correctly cycle through the duel queue, confirmed via
+     `[Arena][Duel]` log lines), yet the orchestrated run timed out at 180s
+     with no explanation beyond generic asset-streaming noise in the tail.
+     Fixed by draining the child's stdout on a background thread into a
+     queue and polling that queue with a 1-second timeout instead, so the
+     wall-clock deadline is checked on a fixed cadence regardless of how
+     bursty the process's output is.
+
+  Verified: two full `--quick` runs end to end after the fixes - all 14
+  stages (wipe, 3 system-Python stages, `ImportOAAssets`, `ImportOAMaps`, all
+  5 `Create*.py` levels, and all 4 smoke matches) passed cleanly, ~7 minutes
+  total, including a correct `[Arena] gibbed` event during the Duel smoke
+  test on a completely fresh, from-scratch content tree - independent
+  confirmation that P2's gib work (and everything else exercised along the
+  way) survives a real clean-checkout rebuild, not just an incrementally-
+  updated one. The full (non-`--quick`) default mode - every model, every
+  extracted map - was not re-run in this session on top of that: its
+  per-stage behavior at full scale was already independently proven during
+  the B3/C3 milestone using these same underlying scripts, and `--quick`'s
+  job here was specifically to prove the *orchestration* (the wipe, the
+  ordering, the smoke-match harness) is correct, which it now is.
+
+  `README.md` rewritten to match current reality: accurate Status/Layout
+  (OA character *and* map content structure, not just the original
+  pickup/weapon pass), a new "Regen from a clean checkout" section
+  documenting `regen_all.py`, an OA-specific human playtest checklist folded
+  into Testing discipline (model picker/portraits, playing an actual
+  imported map instead of only the hand-authored arenas, getting gibbed,
+  the full audio pass), and Known deferred work trimmed down to what's
+  actually still open (the items this plan's A1/V1/H1/P1/P2 milestones
+  closed out were removed, not left stale).
+
 ## Key risks & fallbacks
 
 - **Interchange glTF behavior in 5.8** (morphs on skinned glTF; UV1/COLOR_0 on GLB) — both probes run before any volume work; character fallback = CPU-lerp component (only the glTF writer is discarded); map fallback = in-editor `StaticMeshDescription` mesh building.
