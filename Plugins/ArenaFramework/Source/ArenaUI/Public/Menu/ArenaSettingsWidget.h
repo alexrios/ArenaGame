@@ -3,9 +3,12 @@
 #pragma once
 
 #include "Menu/ArenaPanelWidget.h"
+#include "Types/SlateEnums.h"
 #include "ArenaSettingsWidget.generated.h"
 
+class UComboBoxString;
 class UEnhancedInputUserSettings;
+class UImage;
 class UInputMappingContext;
 class USlider;
 class UTextBlock;
@@ -36,6 +39,7 @@ protected:
 	UFUNCTION() void OnFovChanged(float Value);
 	UFUNCTION() void OnSensitivityChanged(float Value);
 	UFUNCTION() void OnCrosshairChanged(float Value);
+	UFUNCTION() void OnModelChanged(FString SelectedItem, ESelectInfo::Type SelectionType);
 	UFUNCTION() void OnBindingClicked();
 	UFUNCTION() void OnResetDefaults();
 	UFUNCTION() void OnBack();
@@ -46,8 +50,16 @@ private:
 
 	void BuildSliderRow(UVerticalBox* Parent, const FString& Label, float Min, float Max,
 		float Value, FName Handler, USlider*& OutSlider, UTextBlock*& OutValueText);
+	void BuildModelRow(UVerticalBox* Parent);
 	void BuildBindingRows(UVerticalBox* Parent);
 	void RefreshBindingLabels();
+
+	// Persists the model key (lowercase, e.g. "sarge"), refreshes the portrait
+	// preview, and - if a pawn is currently possessed - round-trips it to the
+	// server immediately so the change is visible without rejoining.
+	void ApplySelectedModel(const FString& ModelKey);
+	void RefreshPortraitPreview(const FString& ModelKey);
+
 	void CommitRebind(const FKey& NewKey);
 	void SaveAll();
 
@@ -63,6 +75,8 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UTextBlock> SensitivityValueText;
 	UPROPERTY(Transient) TObjectPtr<USlider> CrosshairSlider;
 	UPROPERTY(Transient) TObjectPtr<UTextBlock> CrosshairValueText;
+	UPROPERTY(Transient) TObjectPtr<UComboBoxString> ModelCombo;
+	UPROPERTY(Transient) TObjectPtr<UImage> PortraitImage;
 
 	// Per FArenaDefaultInputLayout::BindingRows() index: the label inside that
 	// row's rebind button, and the button itself (UButton::OnClicked carries no

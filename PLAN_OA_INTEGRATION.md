@@ -597,12 +597,11 @@ Waves: **wave 1** (pipeline bring-up): aggressor, blitzkrieg3, czest1dm + oa_bas
   - are automatically skipped).
 
   **Music**: `AArenaPlayerController::BeginPlay()` (client-only, once per
-  session - not `AcknowledgePossession`, which re-fires on every respawin)
-  picks a random OA track and plays it locally via `SpawnSound2D` (once per
-  session, not `AcknowledgePossession`, which re-fires on every respawn),
-  rebinding itself to `OnAudioFinished` so the playlist loops for the whole
-  match instead of going silent after one track; purely local ambiance, no
-  server authority needed, naturally stops when the level travels to restart.
+  session - not `AcknowledgePossession`, which re-fires on every respawn)
+  picks a random OA track and plays it locally via `SpawnSound2D`, rebinding
+  itself to `OnAudioFinished` so the playlist loops for the whole match
+  instead of going silent after one track; purely local ambiance, no server
+  authority needed, naturally stops when the level travels to restart.
 
   One real bug caught before it shipped: `footstep_class` had been hardcoded
   to the literal `"boot"` for every model since Workstream A (`stage_oa_assets.py`
@@ -628,6 +627,36 @@ Waves: **wave 1** (pipeline bring-up): aggressor, blitzkrieg3, czest1dm + oa_bas
   with no crash; live in PIE, confirmed the local player's `AudioComponent`
   actually has a real OA track (`M_OA13`) assigned and playing at the expected
   0.5 volume multiplier.
+
+- **P1 done: model selection UI + bot roster + portraits.** Investigation
+  before writing any code showed two of the three deliverables in this
+  milestone's name were already complete from earlier workstreams:
+  `ArenaBotSubsystem` has spawned bots with round-robinned models and OA cast
+  names since Workstream C (`BotCast[]` maps all 13 OA display names onto the
+  11 real bodies), and portraits have been staged and imported since
+  Workstream A (`Tools/stage_oa_assets.py` → `T_Portrait_<Model>` under
+  `/Game/Arena/OA/UI/Portraits/`, already consumed by the scoreboard). The
+  actual gap was narrower than the milestone name suggests: a way for the
+  player to pick their model at all.
+
+  Added a `CHARACTER` section to `ArenaSettingsWidget` (pure C++ UMG, no
+  blueprint, same as every other row on this screen) with a `Model` combo box
+  listing all 11 selectable bodies plus a live portrait preview, following the
+  identical `UComboBoxString` + `OnSelectionChanged.AddDynamic` pattern
+  `ArenaMainMenuWidget` already uses for its map dropdown. Selecting an entry
+  persists the lowercase model key to `ArenaGameUserSettings::PlayerModel`,
+  reloads the matching `T_Portrait_<Model>` texture, and - if a pawn is
+  already possessed - calls the existing `ServerSetCharacterModel` RPC
+  immediately, so a mid-match model change reskins live via
+  `ArenaCharacter::RefreshCharacterModel()` without a respawn.
+
+  Verified live in PIE (this UI is pure Slate/UMG - headless `-nullrhi` runs
+  render nothing and can never exercise it): loaded `L_MainMenu`, opened
+  Settings, confirmed the combo lists all 11 names (Sarge, Angelyss, Major,
+  Gargoyle, Kyonshi, Liz, Neko, Beret, Assassin, Smarine, Sorceress) with
+  Sarge preselected to match the default `PlayerModel`, then selected
+  Gargoyle and confirmed both the combo label and the portrait icon updated
+  together - the PIE settings round-trip the milestone's spec calls for.
 
 ## Key risks & fallbacks
 

@@ -4,15 +4,19 @@
 
 #include "Blueprint/WidgetTree.h"
 #include "Components/Button.h"
+#include "Components/ComboBoxString.h"
 #include "Components/HorizontalBox.h"
 #include "Components/HorizontalBoxSlot.h"
+#include "Components/Image.h"
 #include "Components/Slider.h"
 #include "Components/TextBlock.h"
 #include "Components/VerticalBox.h"
 #include "Components/VerticalBoxSlot.h"
+#include "Engine/Texture2D.h"
 #include "EnhancedInputSubsystems.h"
 #include "Input/ArenaDefaultInputLayout.h"
 #include "Player/ArenaCharacter.h"
+#include "Player/ArenaPlayerController.h"
 #include "Settings/ArenaGameUserSettings.h"
 #include "UserSettings/EnhancedInputUserSettings.h"
 
@@ -28,6 +32,24 @@ namespace
 	FText KeyDisplay(const FKey& Key)
 	{
 		return Key.IsValid() ? Key.GetDisplayName() : FText::FromString(TEXT("---"));
+	}
+
+	// The 11 OA bodies with a genuine distinct model (Tools/stage_oa_assets.py
+	// PLAYER_MODELS) - "Grism"/"Hunter" are bot-only skin aliases (see
+	// PLAN_OA_INTEGRATION.md), not selectable here.
+	const TCHAR* PlayerModelKeys[] = {
+		TEXT("sarge"), TEXT("angelyss"), TEXT("major"), TEXT("gargoyle"), TEXT("kyonshi"),
+		TEXT("liz"), TEXT("neko"), TEXT("beret"), TEXT("assassin"), TEXT("smarine"), TEXT("sorceress"),
+	};
+
+	FString CapitalizeModel(const FString& Model)
+	{
+		FString S = Model.ToLower();
+		if (!S.IsEmpty())
+		{
+			S[0] = FChar::ToUpper(S[0]);
+		}
+		return S;
 	}
 }
 
@@ -75,6 +97,9 @@ void UArenaSettingsWidget::BuildPanel(UVerticalBox* Column)
 	CrosshairSlider->SetStepSize(1.0f);
 	CrosshairValueText->SetText(FText::FromString(FString::Printf(TEXT("%c"), TCHAR('A' + CrosshairIndex))));
 
+	AddTitle(Column, TEXT("CHARACTER"), 22);
+	BuildModelRow(Column);
+
 	AddTitle(Column, TEXT("KEY BINDINGS"), 22);
 	BuildBindingRows(Column);
 
@@ -112,6 +137,43 @@ void UArenaSettingsWidget::BuildSliderRow(UVerticalBox* Parent, const FString& L
 	UVerticalBoxSlot* RowSlot = Parent->AddChildToVerticalBox(Row);
 	RowSlot->SetPadding(FMargin(0.0f, 3.0f));
 	RowSlot->SetHorizontalAlignment(HAlign_Fill);
+}
+
+void UArenaSettingsWidget::BuildModelRow(UVerticalBox* Parent)
+{
+	const UArenaGameUserSettings* Settings = UArenaGameUserSettings::Get();
+	const FString CurrentModel = Settings ? Settings->PlayerModel : TEXT("sarge");
+
+	UHorizontalBox* Row = WidgetTree->ConstructWidget<UHorizontalBox>();
+
+	UTextBlock* Text = WidgetTree->ConstructWidget<UTextBlock>();
+	Text->SetText(FText::FromString(TEXT("Model")));
+	UHorizontalBoxSlot* LabelSlot = Row->AddChildToHorizontalBox(Text);
+	LabelSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+	LabelSlot->SetVerticalAlignment(VAlign_Center);
+
+	ModelCombo = WidgetTree->ConstructWidget<UComboBoxString>();
+	for (const TCHAR* Key : PlayerModelKeys)
+	{
+		ModelCombo->AddOption(CapitalizeModel(Key));
+	}
+	ModelCombo->SetSelectedOption(CapitalizeModel(CurrentModel));
+	ModelCombo->OnSelectionChanged.AddDynamic(this, &UArenaSettingsWidget::OnModelChanged);
+	UHorizontalBoxSlot* ComboSlot = Row->AddChildToHorizontalBox(ModelCombo);
+	ComboSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+	ComboSlot->SetVerticalAlignment(VAlign_Center);
+
+	PortraitImage = WidgetTree->ConstructWidget<UImage>();
+	PortraitImage->SetDesiredSizeOverride(FVector2D(48.0f, 48.0f));
+	UHorizontalBoxSlot* PortraitSlot = Row->AddChildToHorizontalBox(PortraitImage);
+	PortraitSlot->SetPadding(FMargin(12.0f, 0.0f, 0.0f, 0.0f));
+	PortraitSlot->SetVerticalAlignment(VAlign_Center);
+
+	UVerticalBoxSlot* RowSlot = Parent->AddChildToVerticalBox(Row);
+	RowSlot->SetPadding(FMargin(0.0f, 3.0f));
+	RowSlot->SetHorizontalAlignment(HAlign_Fill);
+
+	RefreshPortraitPreview(CurrentModel);
 }
 
 void UArenaSettingsWidget::BuildBindingRows(UVerticalBox* Parent)
@@ -314,6 +376,42 @@ void UArenaSettingsWidget::OnCrosshairChanged(float Value)
 	CrosshairValueText->SetText(FText::FromString(FString::Printf(TEXT("%c"), TCHAR('A' + Index))));
 }
 
+void UArenaSettingsWidget::OnModelChanged(FString SelectedItem, ESelectInfo::Type SelectionType)
+{
+	ApplySelectedModel(SelectedItem.ToLower());
+}
+
+void UArenaSettingsWidget::ApplySelectedModel(const FString& ModelKey)
+{
+	if (UArenaGameUserSettings* Settings = UArenaGameUserSettings::Get())
+	{
+		Settings->PlayerModel = ModelKey;
+	}
+	RefreshPortraitPreview(ModelKey);
+
+	// Live round-trip if a pawn is already possessed (mid-match preview) -
+	// AArenaCharacter::RefreshCharacterModel is bound to the PlayerState's
+	// OnCharacterInfoChanged delegate and reskins immediately, no respawn needed.
+	if (AArenaPlayerController* PC = Cast<AArenaPlayerController>(GetOwningPlayer()))
+	{
+		PC->ServerSetCharacterModel(FName(*ModelKey));
+	}
+}
+
+void UArenaSettingsWidget::RefreshPortraitPreview(const FString& ModelKey)
+{
+	if (!PortraitImage)
+	{
+		return;
+	}
+	const FString Name = FString::Printf(TEXT("T_Portrait_%s"), *CapitalizeModel(ModelKey));
+	const FString Path = FString::Printf(TEXT("/Game/Arena/OA/UI/Portraits/%s.%s"), *Name, *Name);
+	if (UTexture2D* Portrait = Cast<UTexture2D>(FSoftObjectPath(Path).TryLoad()))
+	{
+		PortraitImage->SetBrushFromTexture(Portrait);
+	}
+}
+
 void UArenaSettingsWidget::ApplyToPawn()
 {
 	if (AArenaCharacter* Character = Cast<AArenaCharacter>(GetOwningPlayerPawn()))
@@ -343,6 +441,11 @@ void UArenaSettingsWidget::OnResetDefaults()
 		CrosshairSlider->SetValue(0.0f);
 		CrosshairValueText->SetText(FText::FromString(TEXT("A")));
 	}
+	if (ModelCombo)
+	{
+		ModelCombo->SetSelectedOption(CapitalizeModel(PlayerModelKeys[0]));
+	}
+	ApplySelectedModel(PlayerModelKeys[0]);
 	ArmedRow = INDEX_NONE;
 	RefreshBindingLabels();
 	ApplyToPawn();
