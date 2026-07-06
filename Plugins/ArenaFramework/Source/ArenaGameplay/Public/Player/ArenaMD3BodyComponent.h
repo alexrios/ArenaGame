@@ -151,6 +151,11 @@ protected:
 	void ApplyTagTransform(USceneComponent* Child, const FArenaMD3TagTrack& Track, int32 FrameA, int32 FrameB, float Alpha) const;
 	void RefreshSkinVariant();
 
+	// P2: hurls ~8 SM_Gib_* meshes outward with physics + a splat sound.
+	// Cosmetic only - each client independently randomizes mesh/direction,
+	// same per-machine-randomness policy as the rest of NotifyDeath.
+	void SpawnGibs() const;
+
 	UPROPERTY()
 	TObjectPtr<UArenaPlayerModelData> ModelData;
 

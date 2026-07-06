@@ -6,6 +6,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/StaticMeshActor.h"
 #include "Animation/MorphTarget.h"
 #include "GameFramework/Character.h"
 #include "Kismet/GameplayStatics.h"
@@ -182,11 +183,77 @@ void UArenaMD3BodyComponent::NotifyDeath(uint8 DeathVariant, bool bGibbed)
 
 	if (bGibbed)
 	{
-		// P2 spawns real gib meshes; for now just hide the body outright.
 		LowerComp->SetVisibility(false, true);
 		UpperComp->SetVisibility(false, true);
 		HeadComp->SetVisibility(false, true);
+		SpawnGibs();
 	}
+}
+
+void UArenaMD3BodyComponent::SpawnGibs() const
+{
+	static const TCHAR* GibNames[] =
+	{
+		TEXT("SM_Gib_Abdomen"), TEXT("SM_Gib_Arm"), TEXT("SM_Gib_Brain"), TEXT("SM_Gib_Chest"),
+		TEXT("SM_Gib_Fist"), TEXT("SM_Gib_Foot"), TEXT("SM_Gib_Forearm"), TEXT("SM_Gib_Intestine"),
+		TEXT("SM_Gib_Intestines"), TEXT("SM_Gib_Leg"), TEXT("SM_Gib_Skull"),
+	};
+	static constexpr int32 NumGibs = 8;
+
+	UWorld* World = GetWorld();
+	AActor* Owner = GetOwner();
+	if (!World || !Owner)
+	{
+		return;
+	}
+	const FVector Origin = Owner->GetActorLocation();
+
+	FActorSpawnParameters SpawnParams;
+	SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+
+	int32 NumSpawned = 0;
+	for (int32 i = 0; i < NumGibs; ++i)
+	{
+		const TCHAR* Name = GibNames[FMath::RandRange(0, UE_ARRAY_COUNT(GibNames) - 1)];
+		const FString Path = FString::Printf(TEXT("/Game/Arena/OA/Gibs/%s.%s"), Name, Name);
+		UStaticMesh* Mesh = Cast<UStaticMesh>(FSoftObjectPath(Path).TryLoad());
+		if (!Mesh)
+		{
+			continue;
+		}
+
+		const FRotator SpawnRotation(0.0f, FMath::FRandRange(0.0f, 360.0f), 0.0f);
+		AStaticMeshActor* Gib = World->SpawnActor<AStaticMeshActor>(Origin, SpawnRotation, SpawnParams);
+		if (!Gib)
+		{
+			continue;
+		}
+
+		UStaticMeshComponent* Comp = Gib->GetStaticMeshComponent();
+		Comp->SetMobility(EComponentMobility::Movable);
+		Comp->SetStaticMesh(Mesh);
+		Comp->SetCollisionProfileName(TEXT("PhysicsActor"));
+		Comp->SetSimulatePhysics(true);
+
+		// Upward-outward cone (Q3-style burst), not a full sphere - keeps
+		// gibs from immediately flying downward into the floor.
+		const FRotator BurstDir(FMath::FRandRange(20.0f, 70.0f), FMath::FRandRange(0.0f, 360.0f), 0.0f);
+		const float Speed = FMath::FRandRange(800.0f, 1400.0f);
+		Comp->SetPhysicsLinearVelocity(BurstDir.Vector() * Speed);
+		Comp->SetAngularDamping(0.3f);
+
+		Gib->SetLifeSpan(8.0f);
+		++NumSpawned;
+	}
+
+	static const FSoftObjectPath GibSplatSoundPath(TEXT("/Game/Arena/OA/Sounds/Footsteps/S_GibSplat.S_GibSplat"));
+	if (USoundBase* Sound = Cast<USoundBase>(GibSplatSoundPath.TryLoad()))
+	{
+		UGameplayStatics::PlaySoundAtLocation(World, Sound, Origin);
+	}
+
+	UE_LOG(LogTemp, Log, TEXT("[Arena] gibbed: spawned %d/%d debris pieces for %s"),
+		NumSpawned, NumGibs, *Owner->GetName());
 }
 
 void UArenaMD3BodyComponent::SetFirstPersonHidden(bool bHidden)

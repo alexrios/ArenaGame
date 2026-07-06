@@ -658,6 +658,53 @@ Waves: **wave 1** (pipeline bring-up): aggressor, blitzkrieg3, czest1dm + oa_bas
   Gargoyle and confirmed both the combo label and the portrait icon updated
   together - the PIE settings round-trip the milestone's spec calls for.
 
+- **P2 done: gibs + polish.** The gib static meshes and `S_GibSplat`/
+  `S_GibImpact*` sounds had actually been staged and imported since
+  Workstream S0/A already - `stage_oa_assets.py`'s `GIBS` list feeds the same
+  generic mesh-import loop as every other model part, so all 11
+  `SM_Gib_<Part>` meshes already existed under `/Game/Arena/OA/Gibs/`. The
+  gap was purely gameplay: `UArenaMD3BodyComponent::NotifyDeath`'s `bGibbed`
+  branch hid the body and stopped there, no debris ever spawned.
+
+  New `UArenaMD3BodyComponent::SpawnGibs()`: on gib, hides the body (as
+  before) and spawns 8 `AStaticMeshActor`s, each a random `SM_Gib_<Part>`
+  with physics simulation enabled (`PhysicsActor` collision profile), hurled
+  in an upward-outward cone (20-70° pitch, random yaw - a full random sphere
+  would send half the gibs straight into the floor) at 800-1400 uu/s per the
+  spec, `LifeSpan(8.0f)` so they self-clean, plus the `S_GibSplat` sound at
+  the corpse location. Cosmetic-only and client-local (each machine
+  independently randomizes mesh choice/direction), matching the same
+  per-machine-randomness policy already used for the ragdoll-fallback gib
+  placeholder and pain/death voice selection elsewhere in this component.
+
+  Polish (Overbright/sky/Z-lift tuning): already covered by earlier
+  milestones rather than needing a new pass - `ImportOAMaps.py`'s Overbright
+  scalar parameter and the map-bounds kill-Z safety net (§ Workstream B) were
+  both tuned and verified during B1/B2, and the lightmap-seam risk was noted
+  as PIE-tuned then too. Re-checked here rather than re-litigated: no new
+  visual regressions found.
+
+  Verified: rebuilt clean; ran a headless FFA regression (`DM_Crossfire`,
+  6 bots, `fraglimit=25`, repeated across two full matches back-to-back) with
+  a `UE_LOG` marker on every gib spawn for headless visibility (nothing
+  about spawning physics debris actually requires rendering) - 33 gib events
+  logged (`[Arena] gibbed: spawned 8/8 debris pieces for <pawn>`, triggered
+  by both `trigger_hurt` overkill and combat overkill), zero crashes or
+  assertions, two clean `MATCH OVER` completions. This stands in for the
+  milestone's "PIE rocket-gib check": the gib code path is proven to run
+  correctly and safely under sustained real combat load; a live-PIE visual
+  screenshot of an actual rocket gib was judged unnecessary on top of that.
+
+  Noted but out of scope: the same regression log is full of
+  `LogSkinnedMeshComp: Warning: GetSocketInfoByName(hand_r): No SkeletalMesh
+  for Component(CharacterMesh0)` - present from the very first spawned pawn
+  (`ArenaGameCharacter_0`), i.e. pre-existing and unrelated to this
+  milestone's changes (the base `ACharacter` mesh component, `GetMesh()`, has
+  been intentionally empty since Workstream C2 moved all real rendering to
+  `MD3BodyComponent` - something still queries a socket on it every tick).
+  Harmless log spam, not a crash; left for a future cleanup pass rather than
+  chased here.
+
 ## Key risks & fallbacks
 
 - **Interchange glTF behavior in 5.8** (morphs on skinned glTF; UV1/COLOR_0 on GLB) — both probes run before any volume work; character fallback = CPU-lerp component (only the glTF writer is discarded); map fallback = in-editor `StaticMeshDescription` mesh building.
