@@ -1,183 +1,150 @@
 # ArenaGame / ArenaFramework
 
-Personal, non-commercial recreation of Quake III Arena gameplay in Unreal Engine 5.8 —
-modern UE idioms (GAS, Enhanced Input, CommonUI, custom CMC), with the Q3 GPL source at
-`C:\dev\Quake-III-Arena` used strictly as a **design spec** (no GPL code is copied).
+A non-commercial recreation of Quake III Arena gameplay in Unreal Engine 5.8, built with
+modern UE idioms: Gameplay Ability System, Enhanced Input, CommonUI, and a custom
+CharacterMovementComponent. The original Quake III Arena GPL source is used only as a
+**design reference** during development — no GPL code is included in this repository.
 
-Scale convention: **1 Quake unit = 3.125 Unreal units** (Q3 player 56 qu = 175 uu ≈ UE default capsule).
-Feel constants and why they changed: `TUNING.md`.
-Full migration plan + extracted Q3 value tables (weapons/items/damage, file:line cited):
-`C:\Users\T-GAMER\.claude\plans\i-want-to-migrate-concurrent-hearth.md`.
+Optional asset packs from the OpenArena project (GPLv2) can be imported via the tooling in
+`Tools/` to add playable character models, weapons, items, and real Q3-format maps. These
+assets are never committed to the repo; they're generated locally from a legally obtained
+copy of OpenArena (see [Importing OpenArena assets](#importing-openarena-assets) below).
 
-## Status (2026-07-06)
+Scale convention: **1 Quake unit = 3.125 Unreal units** (Q3 player 56 qu = 175 uu ≈ UE default
+capsule). See `TUNING.md` for movement/feel constants and the reasoning behind them.
 
-All planned milestones complete, including the full OpenArena asset-integration pass
-(`PLAN_OA_INTEGRATION.md`): `m0`-`m8` + `backlog-1` (original framework/gameplay build-out), then
-Workstreams A/B/C (animated OA player characters replacing Manny, real Q3 BSP maps with full
-entity/navmesh support replacing greybox levels, first-person weapon presentation, HUD/bot glue),
-A1 (announcer/footsteps/music/pain/death voices), P1 (in-settings model picker + portraits, OA
-bot roster), P2 (gib meshes + physics), and R (this regen gate).
+## Features
 
-**Everything is machine-verified (headless bot matches + scripted regen, see below). Still needs
-a human playtest pass:** M1 movement-feel checklist, rocket-jump feel, latency behavior as a PIE
-client, click-through of the menu flow (create game, Escape menu — use **P** in PIE, rematch
-button), and the OA-specific checklist under **Testing discipline** below (model selection,
-gib visuals, real-map traversal, audio).
+- FFA, Team Deathmatch, Duel, and Capture the Flag game modes
+- Q3-style air control/strafe-jumping movement (custom CharacterMovementComponent)
+- Bot support with a utility-based FSM (Collect/Engage/Chase) and adjustable skill levels
+- Gameplay Ability System-driven weapons, damage, and status effects
+- In-game menus for match creation, settings (key rebinding, FOV/sensitivity), and pause
+- Optional OpenArena asset integration: playable character models, weapons/pickups, and real
+  Q3 BSP maps with full entity/navmesh support
+
+## Requirements
+
+- Unreal Engine 5.8
+- Visual Studio 2022 (or another UE-supported C++ toolchain) for building from source
+- Windows (the build/tooling commands below are PowerShell; the project itself has no other
+  platform-specific dependencies)
+- Python 3 (system install) — only needed if you plan to regenerate OpenArena assets/maps
+
+## Getting started
+
+1. Clone the repository.
+2. Generate project files and build the editor target:
+
+   ```powershell
+   & "C:\Program Files\Epic Games\UE_5.8\Engine\Build\BatchFiles\Build.bat" ArenaGameEditor Win64 Development -project="<repo>\ArenaGame.uproject" -waitmutex
+   ```
+
+   (The editor must be closed for a full build; use Live Coding for `.cpp`-only edits while
+   the editor is open.)
+3. Open `ArenaGame.uproject` in the editor. It boots to `L_MainMenu`, from which you can host
+   or join a match on the hand-authored levels (`DM_Crossfire`, `CTF_Face`, `L_MovementGym`).
+
+Without the optional OpenArena import pass (see below), the project is fully playable using
+its hand-authored maps and the default Manny/Quinn mannequin character.
 
 ## Layout
 
 - `Plugins/ArenaFramework/` — the reusable framework, plugin-first:
-  - `ArenaCore` — tags, attribute sets, damage execution (G_Damage port), periodic effects,
-    weapon/item definitions (assets-as-code CDOs), custom CharacterMovementComponent (Q3 air
-    accelerate + CPM air control), developer settings.
-  - `ArenaGameplay` — character, PlayerState (ASC owner), controllers, HUD (canvas), game modes
+  - `ArenaCore` — tags, attribute sets, damage execution, periodic effects, weapon/item
+    definitions (assets-as-code CDOs), custom CharacterMovementComponent (Q3 air accelerate +
+    CPM air control), developer settings.
+  - `ArenaGameplay` — character, PlayerState (ASC owner), controllers, HUD, game modes
     (FFA/TDM/Duel/CTF), flags, weapons/projectiles, pickups, map kit (jump pads, teleporters,
     hurt volumes, movers).
   - `ArenaAI` — bot controller (utility FSM: Collect/Engage/Chase, skill 1-5), bot subsystem
     (auto-fill, `Arena.AddBot n skill`).
-  - `ArenaUI` — main menu + create-game screen, pause menu, settings screen (key rebinding
-    via EnhancedInputUserSettings, FOV/sensitivity via `UArenaGameUserSettings`), end-game
-    screen, match HUD
-    (`AArenaGameHUD`, injected via `ArenaDeveloperSettings::MatchHUDClassOverride`).
-- `Source/ArenaGame/` — thin project shell (mannequin-dressed character, unused at runtime now
-  that `UArenaMD3BodyComponent` renders every real player/bot).
-- `Content/Arena/Maps/` — `L_MainMenu` (default scene), `L_MovementGym` (regression fixture),
-  `DM_Crossfire` (FFA/TDM/Duel), `CTF_Face` (two-base CTF); `Content/Arena/Maps/OA/<map>` —
-  every imported OA map (`aggressor`, `oa_dm1-7`, `oa_bases3`, `ctf_gate1`, etc.), each a
-  playable level with the full Q3 entity kit (pickups, teleporters, jump pads, CTF flags/spawns,
-  a map-bounds kill volume) and a baked `RecastNavMesh` for bots.
-- `Tools/` — `mcp.sh` (Unreal MCP HTTP bridge), the idempotent map-authoring scripts (`Create*.py`,
-  run headless; they purge and rebuild their level including the RecastNavMesh), and
-  `regen_all.py` (the full clean-checkout pipeline below).
-- `Content/Arena/OA/` — machine-generated OpenArena **character/pickup/weapon** asset pass
-  (GPLv2 content, kept out of the plugin). Pipeline: `Tools/stage_oa_assets.py` (system Python;
-  extracts all 11 playable MD3 models + 11 gib parts + weapons/items/icons/portraits from
-  `Saved/OpenArena/assets`, converts MD3→OBJ/glTF via `Tools/md3_to_obj.py`/`md3_to_gltf.py`
-  with the 3.125 scale baked in, resolves Q3 shader scripts + `animation.cfg`/`bots.txt` to real
-  per-model footstep classes and bot names, writes `staging/manifest.json`) then
-  `Tools/ImportOAAssets.py` (in-editor Python, headless; purges `/Game/Arena/OA`, imports
-  skeletal/static meshes/textures/sounds, builds one Unlit BaseColor material per texture and
-  assigns per-surface, sets `used_with_*` mesh usage flags explicitly since headless creation
-  skips the editor's interactive auto-detect). C++ CDO defaults point at the imported assets by
-  soft path (pickup meshes+sounds, weapon fire/explosion sounds, projectile meshes, CTF flag
-  models, portraits, gib meshes/sounds).
-- `Content/Arena/OAMaps/` — machine-generated OpenArena **map** asset pass. Pipeline:
-  `Tools/q3bsp.py` (dependency-free IBSP v46 parser) + `Tools/q3shader.py` (`.shader` resolution)
-  + `Tools/stage_oa_maps.py` (patch tessellation, brush-winding collision extraction, lightmap
-  atlas packing, dependency-free GLB writer) → `Tools/ImportOAMaps.py` (in-editor Python,
-  headless, per-map idempotent; builds Unlit emissive masters with a tunable `Overbright` scalar,
-  spawns the resolved entity kit, SkyLight/sun, `NavMeshBoundsVolume`, and a map-bounds
-  instant-kill volume sized off the BSP's own AABB — Q3 has no engine-level "fell out of the
-  world" safety net, so imported maps need an explicit one).
+  - `ArenaUI` — main menu, create-game screen, pause menu, settings screen, end-game screen,
+    match HUD.
+- `Source/ArenaGame/` — thin project shell.
+- `Content/Arena/Maps/` — hand-authored levels: `L_MainMenu`, `L_MovementGym` (movement
+  regression fixture), `DM_Crossfire` (FFA/TDM/Duel), `CTF_Face` (two-base CTF).
+- `Content/Arena/Maps/OA/`, `Content/Arena/OA/`, `Content/Arena/OAMaps/` — generated when the
+  optional OpenArena import pipeline is run (see below). Git-ignored.
+- `Tools/` — the Unreal MCP HTTP bridge (`mcp.sh`), idempotent map-authoring scripts
+  (`Create*.py`, run headless), and the OpenArena import pipeline
+  (`extract_oa_pk3.py`, `stage_oa_assets.py`, `stage_oa_maps.py`, `ImportOAAssets.py`,
+  `ImportOAMaps.py`, `regen_all.py`).
 
-## Build & run
+## Running a match
 
 ```powershell
-# Full build (editor must be CLOSED; kill stale UnrealEditor-Cmd if the link fails):
-& "C:\Program Files\Epic Games\UE_5.8\Engine\Build\BatchFiles\Build.bat" ArenaGameEditor Win64 Development -project="X:\ue5-projects\ArenaGame\ArenaGame.uproject" -waitmutex
-# .cpp-only edits while the editor is open: Live Coding (or via MCP LiveCodingToolset).
+# Rebuild a map after editing its authoring script:
+& "C:\Program Files\Epic Games\UE_5.8\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "<repo>\ArenaGame.uproject" -ExecutePythonScript="<repo>\Tools\CreateCTFArena.py"
 
-# Rebuild a map after editing its script:
-& "C:\Program Files\Epic Games\UE_5.8\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "X:\ue5-projects\ArenaGame\ArenaGame.uproject" -ExecutePythonScript="X:\ue5-projects\ArenaGame\Tools\CreateCTFArena.py"
-
-# Headless verification match (bots fill in; grep the log under Saved/Logs):
-& "C:\Program Files\Epic Games\UE_5.8\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "X:\ue5-projects\ArenaGame\ArenaGame.uproject" "DM_Crossfire?game=ffa?fraglimit=10?warmup=5?bots=3?botskill=3" -game -nullrhi -nosound -unattended -log LOG=MyTest.log
+# Headless match (bots fill in; grep the log under Saved/Logs):
+& "C:\Program Files\Epic Games\UE_5.8\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "<repo>\ArenaGame.uproject" "DM_Crossfire?game=ffa?fraglimit=10?warmup=5?bots=3?botskill=3" -game -nullrhi -nosound -unattended -log LOG=MyTest.log
 ```
 
-Travel URL options (also produced by the create-game screen): `?game=ffa|tdm|duel|ctf`,
-`?fraglimit=` / `?capturelimit=` (CTF), `?timelimit=` (minutes), `?warmup=` (seconds, 0 skips),
-`?bots=`, `?botskill=1..5`. Project defaults live in **Project Settings → Arena Framework**
-(`Config/DefaultGame.ini`).
+Travel URL options (also exposed by the create-game screen): `?game=ffa|tdm|duel|ctf`,
+`?fraglimit=` / `?capturelimit=` (CTF), `?timelimit=` (minutes), `?warmup=` (seconds, 0
+skips), `?bots=`, `?botskill=1..5`. Project defaults live in
+**Project Settings → Arena Framework** (`Config/DefaultGame.ini`).
 
-Useful log markers for verification: `[Arena] warmup:` / `warmup over - FIGHT` /
-`[Arena][CTF]` flag events / `[Arena][Duel]` queue rotation / `MATCH OVER - winner:` /
-`[Arena] gibbed: spawned N/8 debris pieces` / `[Arena] mesh <name>` and `[OA] FAILED mesh <name>`
-(per-asset import outcome — a handful of logged failures across dozens of maps/models is
-expected and non-blocking, not a regression; see `regen_all.py` below).
-Bot diagnostics are `Verbose` — enable with `-LogCmds="LogTemp Verbose"`.
+Useful log markers: `[Arena] warmup:` / `warmup over - FIGHT` / `[Arena][CTF]` flag events /
+`[Arena][Duel]` queue rotation / `MATCH OVER - winner:` / `[Arena] gibbed: spawned N/8 debris
+pieces`. Bot diagnostics are `Verbose` — enable with `-LogCmds="LogTemp Verbose"`.
 
-## Regen from a clean checkout
+## Importing OpenArena assets
 
-`Content/` and all of `Saved/OpenArena/` except `Saved/OpenArena/zip/` are entirely
-machine-generated and git-ignored — nothing there is precious, and nothing outside scripts
-should ever be load-bearing. `Tools/regen_all.py` is the single scripted proof of that:
+This is optional and only needed if you want the extra playable models and real Q3 maps.
+`Content/` and `Saved/OpenArena/` (aside from `Saved/OpenArena/zip/`) are entirely
+machine-generated and git-ignored; nothing there is precious, and nothing outside the scripts
+should ever be load-bearing.
 
-```powershell
-# One manual prerequisite (GPLv2 assets are never committed) - place the OA 0.8.8 baseoa pk3s at:
-#   Saved/OpenArena/zip/openarena-0.8.8/baseoa/*.pk3
-#   (pak0, pak1-maps, pak2-players, pak2-players-mature, pak4-textures, pak5-TA, pak6-misc,
-#    pak6-patch085, pak6-patch088)
+1. Obtain OpenArena 0.8.8 and place the `baseoa` `.pk3` files at
+   `Saved/OpenArena/zip/openarena-0.8.8/baseoa/*.pk3` (`pak0`, `pak1-maps`, `pak2-players`,
+   `pak2-players-mature`, `pak4-textures`, `pak5-TA`, `pak6-misc`, `pak6-patch085`,
+   `pak6-patch088`).
+2. Run the full pipeline:
 
-python Tools/regen_all.py            # full regen: wipes Content/+staging, rebuilds everything,
-                                      # then a headless ffa/tdm/duel/ctf smoke matrix
-python Tools/regen_all.py --quick    # reduced map set, for iterating on the script itself
-```
+   ```powershell
+   python Tools/regen_all.py            # full regen: wipes Content/+staging, rebuilds
+                                         # everything, then a headless smoke matrix
+   python Tools/regen_all.py --quick    # reduced map set, for iterating on the script itself
+   ```
 
-Order: wipe `Content/` + `Saved/OpenArena/{assets,staging,staging_maps}` → `extract_oa_pk3.py` →
-`stage_oa_assets.py` → `stage_oa_maps.py all` → `ImportOAAssets.py` → `ImportOAMaps.py` →
-all five `Create*.py` levels → a headless smoke match per game mode, log-grepped for
-`MATCH OVER`. Aborts on the first stage that crashes or exits non-zero; per-item import
-failures (one bad map or model out of dozens) are logged by the underlying scripts but don't
-abort the run — see the log markers above.
+   Pipeline order: wipe `Content/` + `Saved/OpenArena/{assets,staging,staging_maps}` →
+   `extract_oa_pk3.py` → `stage_oa_assets.py` → `stage_oa_maps.py all` → `ImportOAAssets.py`
+   → `ImportOAMaps.py` → all `Create*.py` levels → a headless smoke match per game mode. The
+   run aborts on the first stage that crashes or exits non-zero; per-item import failures (a
+   handful out of dozens of maps/models) are logged but don't abort the run — look for
+   `[OA] FAILED mesh <name>` in the logs.
 
-## Testing discipline
+## Testing
 
-- PIE defaults to listen server + 3 clients (pinned in saved editor settings).
-  **If you only tested as host, you didn't test it.**
+- PIE defaults to a listen server with 3 clients — testing only as host will miss
+  client-side issues.
 - Movement changes: run the `L_MovementGym` checklist (speeds/steps/gaps/pads/teleporters).
-- Editor opens on `L_MainMenu`; PIE there boots the whole menu → match flow (Escape is eaten
-  by PIE — the in-match menu is also on **P**).
-- **OA integration checklist** (human pass — headless bot matches can't see or hear any of this):
-  - Settings screen: the Model combo lists all 11 bodies, the portrait preview updates on
-    selection, and a mid-match change reskins your pawn live (no respawn needed).
-  - Play a match on at least one imported OA map (`aggressor`, or any `oa_*`/`ctf_*` level under
-    the menu's map list) instead of just the hand-authored arenas — real BSP collision, textures,
-    and lighting feel different from a greybox pass.
-  - Get yourself gibbed (rocket/splash overkill, or a `trigger_hurt` lava/slime brush) and confirm
-    debris actually flies (not just the body vanishing).
-  - Audio pass: footsteps vary appropriately underfoot, pain/death voice lines play, the announcer
-    calls Fight/Excellent/Humiliation/YouWin/YouLose, and background music loops instead of going
-    silent after one track.
-  - Deliberately fall off an imported map's edge and confirm a quick death, not an endless fall.
+- Escape is eaten by PIE; the in-match pause menu is on **P**.
+- If you've imported OpenArena assets, also check: the model picker in the settings screen,
+  playing a match on a real OA map instead of a hand-authored one, death/gib effects, and
+  footstep/voice/announcer/music audio.
 
-## Known issues (automated eval, 2026-07-06)
+## Known limitations
 
-A build + headless-playtest + 8-dimension code-review pass (72 agents, adversarially verified; 37/38
-findings confirmed) turned up one critical, playtest-only bug and several high-severity code bugs worth
-fixing before the human playtest pass called for above:
+- Custom movement state added on hit/teleport isn't yet captured in a `FSavedMove`, so it can
+  desync between server and non-host clients.
+- A flag carrier who disconnects (rather than dies) leaves that flag stuck.
+- A Duel match can't end if one of the two active duelers disconnects.
+- Closing the settings overlay doesn't restore keyboard focus until the mouse is used.
+- Imported OpenArena maps can have geometry issues (e.g. inverted collision winding) that
+  aren't caught automatically — a full playtest of any newly imported map is recommended
+  before relying on it.
 
-- **Critical (found by playtest, not code review):** CTF on the imported OA map `oa_bases3` hangs -
-  in a 25-minute headless match it reached `warmup over - FIGHT` exactly once and never resolved (no
-  flag TAKEN/CAPTURED/DROPPED/RETURNED events, no timelimit/capturelimit end), while every other match
-  (hand-authored and the other real OA map, `aggressor`) completed 10+ full rounds in the same window.
-  `LogCharacterMovement: ... is stuck and failed to move!` warnings against static collision climbed to
-  798 (vs. 0-11 elsewhere), with one bot wedged in place for 1700+ consecutive ticks. Likely contributor:
-  `Tools/stage_oa_maps.py`'s brush-to-collision winding is inverted (CW instead of CCW) for every
-  imported OA map, tolerated by Chaos for ordinary blocking but not sufficient to explain the size of the
-  gap vs. `aggressor` - `oa_bases3` probably also has its own degenerate collision geometry. Don't list it
-  as a playable CTF option until someone inspects its collision mesh directly.
-- **High severity bugs:** knockback/teleport friction-lockout state (`ArenaCharacterMovementComponent`)
-  isn't carried in a custom `FSavedMove`, so it desyncs client vs. server on every hit or teleport for
-  non-host clients; picking up a new weapon (`ArenaWeaponComponent::AddWeapon`, auto-equip path) skips
-  the switch lockout entirely, letting it fire instantly; a flag carrier who disconnects (not dies)
-  leaves that flag stuck forever (`ArenaFlag` has no Logout/EndPlay hook); a live Duel match can never
-  end if one of the two active duelers disconnects (`ArenaDuelGameMode::CheckWinConditions` bails before
-  checking fraglimit/timelimit); closing the Settings overlay never restores keyboard focus, permanently
-  breaking the Escape/P pause-menu shortcut until the mouse is used (`ArenaSettingsWidget`).
-- **Environment note:** this checkout's `Content/` only has 2 of the 72 documented OA maps and a partial
-  OA asset set regenerated (harmless today - gameplay logic tolerates the missing meshes/sounds without
-  crashing - but worth a full `python Tools/regen_all.py` before trusting map/asset completeness again).
+## Deferred work
 
-12 bugs, 18 risks, and 7 optimizations total came out of the code-review pass; the above are just the
-critical/high ones. Full findings (file:line, repro scenario, suggested fix for each) are not checked into
-the repo - re-run the same review methodology to regenerate them if needed.
+Lag-compensated hitscan rewind, a spectator camera for the duel queue, weapon drop on death,
+blood decals/VFX, muzzle/impact VFX (GameplayCue pass), and a lightning-beam loop are not yet
+implemented.
 
-## Known deferred work
+## License
 
-Lag-compensated hitscan rewind, spectator camera for the duel queue, weapon drop on death,
-blood decals/VFX (needs impact-location multicast — would break the assets-as-code regime as
-currently structured, explicitly deferred rather than half-built), muzzle/impact VFX
-(GameplayCue pass), lightning beam loop. A harmless pre-existing log warning
-(`GetSocketInfoByName(hand_r): No SkeletalMesh for Component(CharacterMesh0)`, spammed every
-tick since the base `ACharacter` mesh has been intentionally unused since real players moved to
-`UArenaMD3BodyComponent`) is noted in `PLAN_OA_INTEGRATION.md`'s P2 section but not yet cleaned up.
+This repository contains original code and content only; it does not redistribute Quake III
+Arena or OpenArena assets. If you use the optional OpenArena import tooling, you are
+responsible for obtaining those assets yourself and complying with their GPLv2 license.
