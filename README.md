@@ -1,150 +1,143 @@
 # ArenaGame / ArenaFramework
 
-A non-commercial recreation of Quake III Arena gameplay in Unreal Engine 5.8, built with
-modern UE idioms: Gameplay Ability System, Enhanced Input, CommonUI, and a custom
-CharacterMovementComponent. The original Quake III Arena GPL source is used only as a
-**design reference** during development — no GPL code is included in this repository.
+Quake III Arena's gameplay, rebuilt from scratch in Unreal Engine 5.8. GAS-driven weapons and
+damage, a custom CharacterMovementComponent for Q3-style air control and strafe-jumping,
+Enhanced Input, CommonUI menus, bots. The original Q3 source is GPL and only ever gets read as
+a reference for how things worked — nothing from it is copied into this repo.
 
-Optional asset packs from the OpenArena project (GPLv2) can be imported via the tooling in
-`Tools/` to add playable character models, weapons, items, and real Q3-format maps. These
-assets are never committed to the repo; they're generated locally from a legally obtained
-copy of OpenArena (see [Importing OpenArena assets](#importing-openarena-assets) below).
+There's also an optional pipeline for pulling in OpenArena's (GPLv2) assets — its player
+models, weapons, and actual Q3 BSP maps — if you want more than the hand-built content. Those
+assets aren't committed anywhere; you generate them locally from your own copy of OpenArena.
+See [Importing OpenArena assets](#importing-openarena-assets).
 
-Scale convention: **1 Quake unit = 3.125 Unreal units** (Q3 player 56 qu = 175 uu ≈ UE default
-capsule). See `TUNING.md` for movement/feel constants and the reasoning behind them.
+One thing worth knowing up front: scale is **1 Quake unit = 3.125 Unreal units** (a 56 qu Q3
+player becomes ~175 uu, close to UE's default capsule). `TUNING.md` has the rest of the
+movement/feel constants and why they ended up where they did.
 
-## Features
+## What's here
 
-- FFA, Team Deathmatch, Duel, and Capture the Flag game modes
-- Q3-style air control/strafe-jumping movement (custom CharacterMovementComponent)
-- Bot support with a utility-based FSM (Collect/Engage/Chase) and adjustable skill levels
-- Gameplay Ability System-driven weapons, damage, and status effects
-- In-game menus for match creation, settings (key rebinding, FOV/sensitivity), and pause
-- Optional OpenArena asset integration: playable character models, weapons/pickups, and real
-  Q3 BSP maps with full entity/navmesh support
+- FFA, TDM, Duel, and CTF
+- Q3 movement — air accelerate, CPM-style air control
+- Bots with a simple utility FSM (Collect/Engage/Chase), 5 skill levels
+- Weapons, damage, and status effects on top of GAS
+- Menus for creating a match, settings (rebindable keys, FOV/sensitivity), pause
+- Optional: OpenArena character models, weapons/pickups, and real Q3 maps with navmesh
 
 ## Requirements
 
 - Unreal Engine 5.8
-- Visual Studio 2022 (or another UE-supported C++ toolchain) for building from source
-- Windows (the build/tooling commands below are PowerShell; the project itself has no other
-  platform-specific dependencies)
-- Python 3 (system install) — only needed if you plan to regenerate OpenArena assets/maps
+- Visual Studio 2022 (or whatever C++ toolchain UE is using on your machine)
+- Windows — the commands below are PowerShell, though nothing in the project itself is
+  Windows-specific
+- Python 3, only if you're going to run the OpenArena import pipeline
 
 ## Getting started
 
-1. Clone the repository.
-2. Generate project files and build the editor target:
+1. Clone the repo.
+2. Build the editor target (close the editor first, or the link will fail):
 
    ```powershell
    & "C:\Program Files\Epic Games\UE_5.8\Engine\Build\BatchFiles\Build.bat" ArenaGameEditor Win64 Development -project="<repo>\ArenaGame.uproject" -waitmutex
    ```
 
-   (The editor must be closed for a full build; use Live Coding for `.cpp`-only edits while
-   the editor is open.)
-3. Open `ArenaGame.uproject` in the editor. It boots to `L_MainMenu`, from which you can host
-   or join a match on the hand-authored levels (`DM_Crossfire`, `CTF_Face`, `L_MovementGym`).
+   Once it's open, Live Coding handles `.cpp`-only edits fine.
+3. Open `ArenaGame.uproject`. It boots into `L_MainMenu`, and from there you can host or join
+   a match on `DM_Crossfire`, `CTF_Face`, or `L_MovementGym`.
 
-Without the optional OpenArena import pass (see below), the project is fully playable using
-its hand-authored maps and the default Manny/Quinn mannequin character.
+That's it — no OpenArena assets required. Without them you get the hand-built maps and the
+stock Manny/Quinn mannequin standing in for a player model.
 
 ## Layout
 
-- `Plugins/ArenaFramework/` — the reusable framework, plugin-first:
+- `Plugins/ArenaFramework/` — the actual framework, split by concern:
   - `ArenaCore` — tags, attribute sets, damage execution, periodic effects, weapon/item
-    definitions (assets-as-code CDOs), custom CharacterMovementComponent (Q3 air accelerate +
-    CPM air control), developer settings.
-  - `ArenaGameplay` — character, PlayerState (ASC owner), controllers, HUD, game modes
-    (FFA/TDM/Duel/CTF), flags, weapons/projectiles, pickups, map kit (jump pads, teleporters,
-    hurt volumes, movers).
-  - `ArenaAI` — bot controller (utility FSM: Collect/Engage/Chase, skill 1-5), bot subsystem
-    (auto-fill, `Arena.AddBot n skill`).
-  - `ArenaUI` — main menu, create-game screen, pause menu, settings screen, end-game screen,
-    match HUD.
-- `Source/ArenaGame/` — thin project shell.
-- `Content/Arena/Maps/` — hand-authored levels: `L_MainMenu`, `L_MovementGym` (movement
-  regression fixture), `DM_Crossfire` (FFA/TDM/Duel), `CTF_Face` (two-base CTF).
-- `Content/Arena/Maps/OA/`, `Content/Arena/OA/`, `Content/Arena/OAMaps/` — generated when the
-  optional OpenArena import pipeline is run (see below). Git-ignored.
-- `Tools/` — the Unreal MCP HTTP bridge (`mcp.sh`), idempotent map-authoring scripts
-  (`Create*.py`, run headless), and the OpenArena import pipeline
-  (`extract_oa_pk3.py`, `stage_oa_assets.py`, `stage_oa_maps.py`, `ImportOAAssets.py`,
+    definitions as assets-as-code CDOs, the custom CharacterMovementComponent, dev settings.
+  - `ArenaGameplay` — character, PlayerState (owns the ASC), controllers, HUD, the four game
+    modes, flags, weapons/projectiles, pickups, map kit (jump pads, teleporters, hurt volumes,
+    movers).
+  - `ArenaAI` — bot controller and subsystem (`Arena.AddBot n skill`).
+  - `ArenaUI` — main menu, create-game, pause, settings, end-game, match HUD.
+- `Source/ArenaGame/` — thin project shell, not much lives here.
+- `Content/Arena/Maps/` — the hand-authored levels: `L_MainMenu`, `L_MovementGym` (movement
+  regression fixture), `DM_Crossfire`, `CTF_Face`.
+- `Content/Arena/Maps/OA/`, `Content/Arena/OA/`, `Content/Arena/OAMaps/` — only exist after
+  you run the OpenArena import. Git-ignored.
+- `Tools/` — the map-authoring scripts (`Create*.py`, run headless) and the OpenArena import
+  pipeline (`extract_oa_pk3.py`, `stage_oa_assets.py`, `stage_oa_maps.py`, `ImportOAAssets.py`,
   `ImportOAMaps.py`, `regen_all.py`).
 
 ## Running a match
 
 ```powershell
-# Rebuild a map after editing its authoring script:
+# Re-run a map's authoring script after editing it:
 & "C:\Program Files\Epic Games\UE_5.8\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "<repo>\ArenaGame.uproject" -ExecutePythonScript="<repo>\Tools\CreateCTFArena.py"
 
-# Headless match (bots fill in; grep the log under Saved/Logs):
+# Headless match with bots (check Saved/Logs afterward):
 & "C:\Program Files\Epic Games\UE_5.8\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" "<repo>\ArenaGame.uproject" "DM_Crossfire?game=ffa?fraglimit=10?warmup=5?bots=3?botskill=3" -game -nullrhi -nosound -unattended -log LOG=MyTest.log
 ```
 
-Travel URL options (also exposed by the create-game screen): `?game=ffa|tdm|duel|ctf`,
+Travel URL options (the create-game screen sets these too): `?game=ffa|tdm|duel|ctf`,
 `?fraglimit=` / `?capturelimit=` (CTF), `?timelimit=` (minutes), `?warmup=` (seconds, 0
-skips), `?bots=`, `?botskill=1..5`. Project defaults live in
+skips it), `?bots=`, `?botskill=1..5`. Defaults for all of these live under
 **Project Settings → Arena Framework** (`Config/DefaultGame.ini`).
 
-Useful log markers: `[Arena] warmup:` / `warmup over - FIGHT` / `[Arena][CTF]` flag events /
-`[Arena][Duel]` queue rotation / `MATCH OVER - winner:` / `[Arena] gibbed: spawned N/8 debris
-pieces`. Bot diagnostics are `Verbose` — enable with `-LogCmds="LogTemp Verbose"`.
+Grep the log for `[Arena] warmup:`, `warmup over - FIGHT`, `[Arena][CTF]` flag events,
+`[Arena][Duel]` queue rotation, `MATCH OVER - winner:`, or `[Arena] gibbed: spawned N/8 debris
+pieces` to see what happened in a headless run. Bot decision logging is `Verbose`, so add
+`-LogCmds="LogTemp Verbose"` if you need it.
 
 ## Importing OpenArena assets
 
-This is optional and only needed if you want the extra playable models and real Q3 maps.
-`Content/` and `Saved/OpenArena/` (aside from `Saved/OpenArena/zip/`) are entirely
-machine-generated and git-ignored; nothing there is precious, and nothing outside the scripts
-should ever be load-bearing.
+Skip this section unless you want the extra models and real Q3 maps. Everything it produces
+lands in `Content/` and `Saved/OpenArena/` (aside from `Saved/OpenArena/zip/`), all of which is
+git-ignored and fully regeneratable — treat none of it as precious.
 
-1. Obtain OpenArena 0.8.8 and place the `baseoa` `.pk3` files at
-   `Saved/OpenArena/zip/openarena-0.8.8/baseoa/*.pk3` (`pak0`, `pak1-maps`, `pak2-players`,
-   `pak2-players-mature`, `pak4-textures`, `pak5-TA`, `pak6-misc`, `pak6-patch085`,
-   `pak6-patch088`).
-2. Run the full pipeline:
+1. Get OpenArena 0.8.8 yourself and drop the `baseoa` `.pk3` files into
+   `Saved/OpenArena/zip/openarena-0.8.8/baseoa/` — you need `pak0`, `pak1-maps`,
+   `pak2-players`, `pak2-players-mature`, `pak4-textures`, `pak5-TA`, `pak6-misc`,
+   `pak6-patch085`, and `pak6-patch088`.
+2. Run it:
 
    ```powershell
-   python Tools/regen_all.py            # full regen: wipes Content/+staging, rebuilds
-                                         # everything, then a headless smoke matrix
-   python Tools/regen_all.py --quick    # reduced map set, for iterating on the script itself
+   python Tools/regen_all.py            # wipes Content/+staging, rebuilds everything,
+                                         # then runs a headless smoke match per game mode
+   python Tools/regen_all.py --quick    # smaller map set, for iterating on the script itself
    ```
 
-   Pipeline order: wipe `Content/` + `Saved/OpenArena/{assets,staging,staging_maps}` →
-   `extract_oa_pk3.py` → `stage_oa_assets.py` → `stage_oa_maps.py all` → `ImportOAAssets.py`
-   → `ImportOAMaps.py` → all `Create*.py` levels → a headless smoke match per game mode. The
-   run aborts on the first stage that crashes or exits non-zero; per-item import failures (a
-   handful out of dozens of maps/models) are logged but don't abort the run — look for
-   `[OA] FAILED mesh <name>` in the logs.
+   It goes: wipe `Content/` + `Saved/OpenArena/{assets,staging,staging_maps}` →
+   `extract_oa_pk3.py` → `stage_oa_assets.py` → `stage_oa_maps.py all` → `ImportOAAssets.py` →
+   `ImportOAMaps.py` → every `Create*.py` level → smoke matches. It bails on the first stage
+   that actually crashes, but a handful of per-item import failures out of dozens of
+   maps/models is normal — look for `[OA] FAILED mesh <name>` if you want to see which ones.
 
 ## Testing
 
-- PIE defaults to a listen server with 3 clients — testing only as host will miss
-  client-side issues.
-- Movement changes: run the `L_MovementGym` checklist (speeds/steps/gaps/pads/teleporters).
-- Escape is eaten by PIE; the in-match pause menu is on **P**.
-- If you've imported OpenArena assets, also check: the model picker in the settings screen,
-  playing a match on a real OA map instead of a hand-authored one, death/gib effects, and
-  footstep/voice/announcer/music audio.
+- PIE defaults to a listen server with 3 clients. If you've only tested as host, you haven't
+  really tested it.
+- Touching movement? Run through the `L_MovementGym` checklist (speeds, steps, gaps, pads,
+  teleporters).
+- Escape gets eaten by PIE — the in-match pause menu is bound to **P** instead.
+- If you've pulled in OpenArena assets, also check the model picker in settings, play a match
+  on a real OA map instead of a hand-built one, watch a death/gib play out, and listen for
+  footsteps/voice lines/announcer/music.
 
 ## Known limitations
 
-- Custom movement state added on hit/teleport isn't yet captured in a `FSavedMove`, so it can
-  desync between server and non-host clients.
-- A flag carrier who disconnects (rather than dies) leaves that flag stuck.
-- A Duel match can't end if one of the two active duelers disconnects.
-- Closing the settings overlay doesn't restore keyboard focus until the mouse is used.
-- Imported OpenArena maps can have geometry issues (e.g. inverted collision winding) that
-  aren't caught automatically — a full playtest of any newly imported map is recommended
-  before relying on it.
+- Movement state added on hit or teleport isn't captured in a `FSavedMove` yet, so it can
+  desync between the server and non-host clients.
+- A flag carrier who disconnects (as opposed to dying) leaves the flag stuck where they were.
+- A Duel match has no way to end if one of the two active players disconnects.
+- Closing the settings overlay doesn't give keyboard focus back until you click something.
+- Imported OpenArena maps can carry over geometry issues (inverted collision winding, mostly)
+  that nothing catches automatically — playtest a map before trusting it.
 
-## Deferred work
+## Not built yet
 
 Lag-compensated hitscan rewind, a spectator camera for the duel queue, weapon drop on death,
-blood decals/VFX, muzzle/impact VFX (GameplayCue pass), and a lightning-beam loop are not yet
-implemented.
+blood decals/VFX, muzzle/impact VFX, a lightning-beam loop.
 
 ## License
 
-This repository contains original code and content only; it does not redistribute Quake III
-Arena or OpenArena assets. If you use the optional OpenArena import tooling, you are
-responsible for obtaining those assets yourself and complying with their GPLv2 license.
+Original code and content only — no Quake III Arena or OpenArena assets are redistributed
+here. If you use the OpenArena import tooling, that's on you to source legally and use in line
+with its GPLv2 license.
