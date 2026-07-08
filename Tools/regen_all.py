@@ -16,6 +16,15 @@ Prerequisite (the one manual step - GPLv2 assets are never committed):
 This script never touches Saved/OpenArena/zip/ - that's the source, not an
 output.
 
+A second, separate manual-prerequisite category exists for AI-generated props
+(see .docs/PLAN_HYWORLD_INTEGRATION.md): Saved/Hunyuan3D/staging/ is populated
+by Tools/stage_hunyuan3d.py, which requires a whole separate local install
+(Hunyuan3D-2.0, its own Python env with a running Gradio server) that this
+script does not set up, does not invoke, and never will - same reasoning as
+the OA pk3 prerequisite (an external, heavyweight, non-reproducible-from-this-
+repo dependency). This script's regen loop does NOT stage new AI props; it
+only re-imports whatever is already staged, via Tools/ImportHunyuan3DProps.py.
+
 Usage:
     python Tools/regen_all.py            # full regen: all 11 models, every extracted map
     python Tools/regen_all.py --quick     # reduced map set, for iterating on this script itself
