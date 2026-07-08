@@ -94,20 +94,33 @@ void AArenaCTFGameMode::EndWarmup()
 void AArenaCTFGameMode::PlayerKilled(AController* VictimController, AActor* Killer, const FGameplayTagContainer& ModTags)
 {
 	// Carrier death: leave the flag at the death spot before the corpse detaches.
-	if (VictimController)
-	{
-		if (const APawn* VictimPawn = VictimController->GetPawn())
-		{
-			if (AArenaFlag* Flag = FindFlagCarriedBy(VictimPawn))
-			{
-				Flag->Drop(VictimPawn->GetActorLocation());
-				NotifyFlagEvent(FString::Printf(TEXT("%s flag DROPPED"),
-					Flag->TeamId == 0 ? TEXT("RED") : TEXT("BLUE")));
-			}
-		}
-	}
+	DropFlagCarriedBy(VictimController ? VictimController->GetPawn() : nullptr);
 
 	Super::PlayerKilled(VictimController, Killer, ModTags);
+}
+
+void AArenaCTFGameMode::Logout(AController* Exiting)
+{
+	// A disconnecting carrier never dies, so PlayerKilled never runs for them -
+	// without this, FlagState stays Carried forever (Carrier just goes null once
+	// the pawn is GC'd), permanently softlocking that team's flag for the match.
+	DropFlagCarriedBy(Exiting ? Exiting->GetPawn() : nullptr);
+
+	Super::Logout(Exiting);
+}
+
+void AArenaCTFGameMode::DropFlagCarriedBy(const APawn* Pawn)
+{
+	if (!Pawn)
+	{
+		return;
+	}
+	if (AArenaFlag* Flag = FindFlagCarriedBy(Pawn))
+	{
+		Flag->Drop(Pawn->GetActorLocation());
+		NotifyFlagEvent(FString::Printf(TEXT("%s flag DROPPED"),
+			Flag->TeamId == 0 ? TEXT("RED") : TEXT("BLUE")));
+	}
 }
 
 AActor* AArenaCTFGameMode::ChoosePlayerStart_Implementation(AController* Player)

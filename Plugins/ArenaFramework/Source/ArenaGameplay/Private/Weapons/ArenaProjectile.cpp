@@ -5,6 +5,7 @@
 #include "AbilitySystemGlobals.h"
 #include "Abilities/ArenaDamageEffects.h"
 #include "ArenaGameplayTags.h"
+#include "CollisionQueryParams.h"
 #include "Components/SphereComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -160,6 +161,16 @@ void AArenaProjectile::Explode(AActor* DirectHitActor, const FVector& Location)
 			}
 			const float Damage = SplashDamage * (1.0f - Dist / SplashRadius);
 			if (Damage <= 0.0f)
+			{
+				continue;
+			}
+
+			// Q3 CanDamage: splash requires an unobstructed line to the target, so a
+			// rocket on the other side of a thin wall/floor must not damage through it.
+			FCollisionQueryParams LosParams(SCENE_QUERY_STAT(ArenaSplashLOS), false, this);
+			LosParams.AddIgnoredActor(Target);
+			FHitResult LosHit;
+			if (GetWorld()->LineTraceSingleByChannel(LosHit, Location, Target->GetActorLocation(), ECC_Visibility, LosParams))
 			{
 				continue;
 			}

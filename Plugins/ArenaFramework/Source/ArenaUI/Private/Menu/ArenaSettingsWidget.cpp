@@ -472,5 +472,20 @@ void UArenaSettingsWidget::OnBack()
 void UArenaSettingsWidget::NativeDestruct()
 {
 	SaveAll();
+
+	// A fresh widget is constructed every time Settings is opened, so without this
+	// each open registers another distinct-but-redundant IMC into the player's
+	// long-lived UEnhancedInputUserSettings, leaking one object per open for the
+	// rest of the session. Unregistering here only removes it from that
+	// bookkeeping set - it does not touch the profile's saved key mappings.
+	if (RegisteredContext)
+	{
+		if (UEnhancedInputUserSettings* UserSettings = GetUserSettings())
+		{
+			UserSettings->UnregisterInputMappingContext(RegisteredContext);
+		}
+		RegisteredContext = nullptr;
+	}
+
 	Super::NativeDestruct();
 }

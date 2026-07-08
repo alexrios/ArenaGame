@@ -143,11 +143,17 @@ def _base_winding_for_plane(normal, dist, size=65536.0):
     org = tuple(normal[i] * dist for i in range(3))
     r = tuple(c * size for c in right)
     u = tuple(c * size for c in up)
+    # Order matters: this must be CCW when viewed from the side the plane's
+    # outward normal points at (standard front-face convention), or every brush
+    # face collision triangle comes out with an inverted face normal - harmless
+    # for basic Chaos trimesh blocking, but it makes Recast misclassify floor
+    # triangles' walkable-normal direction and silently swiss-cheese the navmesh
+    # on imported maps (confirmed: oa_bases3 CTF bots stuck/never capture).
     return [
         tuple(org[i] - r[i] + u[i] for i in range(3)),
-        tuple(org[i] + r[i] + u[i] for i in range(3)),
-        tuple(org[i] + r[i] - u[i] for i in range(3)),
         tuple(org[i] - r[i] - u[i] for i in range(3)),
+        tuple(org[i] + r[i] - u[i] for i in range(3)),
+        tuple(org[i] + r[i] + u[i] for i in range(3)),
     ]
 
 
