@@ -14,6 +14,18 @@ AArenaGameHUD::AArenaGameHUD()
 	bUseCanvasResults = false; // the UMG end-game screen owns the winner line
 }
 
+void AArenaGameHUD::BeginPlay()
+{
+	Super::BeginPlay();
+
+	// AArenaMenuHUD::BeginPlay leaves the PlayerController's input mode at
+	// UIOnly for the main menu, and that mode persists across the travel into
+	// a match (it lives on the viewport/local player, not the PC instance) -
+	// nothing else ever resets it to GameOnly when a match actually starts, so
+	// without this WASD/mouse silently never reach the character at all.
+	SetMenuInput(false, nullptr);
+}
+
 void AArenaGameHUD::DrawHUD()
 {
 	EnsureInputBound();

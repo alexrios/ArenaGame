@@ -21,6 +21,7 @@ class ARENAUI_API AArenaGameHUD : public AArenaDebugHUD
 public:
 	AArenaGameHUD();
 
+	virtual void BeginPlay() override;
 	virtual void DrawHUD() override;
 
 	void TogglePauseMenu();
