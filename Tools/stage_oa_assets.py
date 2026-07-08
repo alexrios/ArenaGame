@@ -7,12 +7,12 @@ surface->texture bindings, and sounds. Run with system Python 3:
     python Tools/stage_oa_assets.py
 Then run Tools/ImportOAAssets.py inside UnrealEditor-Cmd.
 """
-import json, os, shutil, sys
+import json, math, os, shutil, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from md3_to_obj import read_md3, write_obj
-from md3_lib import read_md3 as read_md3_full, tag_to_ue, parse_animation_cfg, parse_skin
+from md3_lib import read_md3 as read_md3_full, tag_to_ue, parse_animation_cfg, parse_skin, QU_TO_UU
 from md3_to_gltf import write_gltf
 
 ASSETS = os.path.join(HERE, '..', 'Saved', 'OpenArena', 'assets')
@@ -560,7 +560,7 @@ def stage_players(manifest, copied_tex):
 
         cfg = parse_animation_cfg(os.path.join(ASSETS, cfg_rel))
 
-        def tag_track(full, tag_name):
+        def tag_track(full, tag_name, force_unit_scale=False):
             track = []
             for frame_tags in full['tags_by_frame']:
                 tag = frame_tags.get(tag_name)
@@ -568,12 +568,43 @@ def stage_players(manifest, copied_tex):
                     track.append(None)
                     continue
                 origin_ue, quat, scale = tag_to_ue(tag)
-                track.append({'location': list(origin_ue), 'rotation': list(quat), 'scale': scale})
+                track.append({'location': list(origin_ue), 'rotation': list(quat),
+                              'scale': 1.0 if force_unit_scale else scale})
             return track
 
+        # tag_head's baked scale is only real when it's correcting a genuinely
+        # undersized head.md3 (neko/angelyss: raw head bbox diagonal ~10-13uu,
+        # scaled by ~4.67x lands at ~35-60uu - a normal human head). liz and
+        # sorceress have head meshes that are ALREADY normal-to-large (raw
+        # diagonal ~60-75uu) - the same ~4.67x tag scale on top of that blows
+        # them up to a 300-400uu floating head (confirmed live: a giant green
+        # lizard head clipping through the map in a headless screenshot test).
+        # Only trust the extracted scale when the result stays head-sized.
+        head_verts = [v for s in head_surfs for v in s['verts']] if head_surfs else []
+        if head_verts:
+            hxs = [v[0] for v in head_verts]; hys = [v[1] for v in head_verts]; hzs = [v[2] for v in head_verts]
+            head_diag_uu = math.sqrt((max(hxs) - min(hxs)) ** 2 + (max(hys) - min(hys)) ** 2 +
+                                      (max(hzs) - min(hzs)) ** 2) * QU_TO_UU
+        else:
+            head_diag_uu = 0.0
+        SANE_HEAD_DIAG_UU = 90.0
+        raw_tag_head = tag_track(upper_full, 'tag_head')
+        head_scales = [f['scale'] for f in raw_tag_head if f]
+        head_scale_is_sane = not head_scales or head_diag_uu * head_scales[0] <= SANE_HEAD_DIAG_UU
+
         tag_tracks = {
-            'tag_torso': tag_track(lower_full, 'tag_torso'),
-            'tag_head': tag_track(upper_full, 'tag_head'),
+            # tag_torso is unit-scale (1.0) in every model that was actually
+            # checked (sarge/major/gargoyle/kyonshi/neko/angelyss/sorceress/
+            # assassin/smarine) - only tag_head/tag_weapon ever legitimately
+            # carry a baked scale (chibi heads, oversized guns). liz and beret
+            # are the outliers: their lower.md3 tag_torso bakes a bogus ~4.7x/
+            # ~3.1x scale (bad export in the source MD3, not an intentional
+            # chibi torso like anything above) that UpperComp inherits and
+            # HeadComp inherits again on top of - compounding into the
+            # "gigantic, clips through walls" bots. Force it to identity here
+            # rather than trusting tag_to_ue's extraction for this one tag.
+            'tag_torso': tag_track(lower_full, 'tag_torso', force_unit_scale=True),
+            'tag_head': raw_tag_head if head_scale_is_sane else tag_track(upper_full, 'tag_head', force_unit_scale=True),
             'tag_weapon': tag_track(upper_full, 'tag_weapon'),
         }
 

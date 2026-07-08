@@ -38,9 +38,22 @@ TARGET_ARRAY_BUFFER = 34962
 TARGET_ELEMENT_ARRAY_BUFFER = 34963
 
 
+# glTF's spec unit is meters; UE's Interchange glTF importer always treats
+# incoming positions as meters and multiplies by 100 to land in UE's
+# centimeter-equivalent "uu" convention. QU_TO_UU already converts quake
+# units straight to that final uu scale (matching the OBJ/tag pipelines), so
+# writing QU_TO_UU-scaled positions into a glTF file double-applies the
+# conversion once here and again on import - every OA player model rendered
+# ~100x too big (legs/torso; head/weapon/map meshes go through OBJ, which UE
+# imports unitless/1:1, so they were never affected). Pre-divide by 100 so
+# Interchange's own meters->uu conversion lands on the correct value.
+GLTF_UU_TO_METERS = 0.01
+
+
 def quake_to_gltf_pos(v):
     x, y, z = v
-    return (x * QU_TO_UU, z * QU_TO_UU, -y * QU_TO_UU)
+    s = QU_TO_UU * GLTF_UU_TO_METERS
+    return (x * s, z * s, -y * s)
 
 
 def quake_to_gltf_dir(v):
