@@ -118,7 +118,12 @@ protected:
 	// Builds the transient default input actions + mapping context (no assets needed).
 	void BuildDefaultInput();
 
-	void Input_Move(const FInputActionValue& Value);
+	void Input_MoveForward(const FInputActionValue& Value);
+	void Input_MoveBackward(const FInputActionValue& Value);
+	void Input_MoveRight(const FInputActionValue& Value);
+	void Input_MoveLeft(const FInputActionValue& Value);
+	// Shared by the four handlers above: Axis.Y = forward(+)/back(-), Axis.X = right(+)/left(-).
+	void ApplyMoveInput(const FVector2D& Axis);
 	void Input_Look(const FInputActionValue& Value);
 	void Input_CrouchStart(const FInputActionValue& Value);
 	void Input_CrouchStop(const FInputActionValue& Value);
@@ -180,7 +185,16 @@ protected:
 	TObjectPtr<UInputMappingContext> DefaultInputContext;
 
 	UPROPERTY(Transient)
-	TObjectPtr<UInputAction> MoveAction;
+	TObjectPtr<UInputAction> MoveForwardAction;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> MoveBackwardAction;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> MoveRightAction;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> MoveLeftAction;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UInputAction> LookAction;

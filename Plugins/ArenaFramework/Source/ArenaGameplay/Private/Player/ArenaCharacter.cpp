@@ -477,7 +477,10 @@ void AArenaCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComp
 	ApplyUserSettings();
 
 	UEnhancedInputComponent* Input = CastChecked<UEnhancedInputComponent>(PlayerInputComponent);
-	Input->BindAction(MoveAction, ETriggerEvent::Triggered, this, &AArenaCharacter::Input_Move);
+	Input->BindAction(MoveForwardAction, ETriggerEvent::Triggered, this, &AArenaCharacter::Input_MoveForward);
+	Input->BindAction(MoveBackwardAction, ETriggerEvent::Triggered, this, &AArenaCharacter::Input_MoveBackward);
+	Input->BindAction(MoveRightAction, ETriggerEvent::Triggered, this, &AArenaCharacter::Input_MoveRight);
+	Input->BindAction(MoveLeftAction, ETriggerEvent::Triggered, this, &AArenaCharacter::Input_MoveLeft);
 	Input->BindAction(LookAction, ETriggerEvent::Triggered, this, &AArenaCharacter::Input_Look);
 	Input->BindAction(JumpAction, ETriggerEvent::Started, this, &ACharacter::Jump);
 	Input->BindAction(JumpAction, ETriggerEvent::Completed, this, &ACharacter::StopJumping);
@@ -499,7 +502,10 @@ void AArenaCharacter::BuildDefaultInput()
 
 	const FArenaDefaultInputLayout Layout = FArenaDefaultInputLayout::Build(this);
 	DefaultInputContext = Layout.Context;
-	MoveAction = Layout.Move;
+	MoveForwardAction = Layout.MoveForward;
+	MoveBackwardAction = Layout.MoveBackward;
+	MoveRightAction = Layout.MoveRight;
+	MoveLeftAction = Layout.MoveLeft;
 	LookAction = Layout.Look;
 	JumpAction = Layout.Jump;
 	CrouchAction = Layout.Crouch;
@@ -558,9 +564,28 @@ void AArenaCharacter::Input_PrevWeapon(const FInputActionValue& Value)
 	WeaponComponent->SelectPrevWeapon();
 }
 
-void AArenaCharacter::Input_Move(const FInputActionValue& Value)
+void AArenaCharacter::Input_MoveForward(const FInputActionValue& Value)
 {
-	const FVector2D Axis = Value.Get<FVector2D>();
+	ApplyMoveInput(FVector2D(0.0f, Value.Get<float>()));
+}
+
+void AArenaCharacter::Input_MoveBackward(const FInputActionValue& Value)
+{
+	ApplyMoveInput(FVector2D(0.0f, -Value.Get<float>()));
+}
+
+void AArenaCharacter::Input_MoveRight(const FInputActionValue& Value)
+{
+	ApplyMoveInput(FVector2D(Value.Get<float>(), 0.0f));
+}
+
+void AArenaCharacter::Input_MoveLeft(const FInputActionValue& Value)
+{
+	ApplyMoveInput(FVector2D(-Value.Get<float>(), 0.0f));
+}
+
+void AArenaCharacter::ApplyMoveInput(const FVector2D& Axis)
+{
 	const FRotator YawRotation(0.0f, GetControlRotation().Yaw, 0.0f);
 	AddMovementInput(FRotationMatrix(YawRotation).GetUnitAxis(EAxis::X), Axis.Y);
 	AddMovementInput(FRotationMatrix(YawRotation).GetUnitAxis(EAxis::Y), Axis.X);

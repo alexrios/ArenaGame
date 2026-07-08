@@ -28,12 +28,14 @@ namespace
 
 const TArray<FArenaBindingRow>& FArenaDefaultInputLayout::BindingRows()
 {
-	// Slots follow the MapKey order per action in Build() below.
+	// Slots follow the MapKey order per action in Build() below. Move is 4
+	// independent single-key actions (see ArenaDefaultInputLayout.h), so each
+	// gets its own row at slot First rather than sharing one mapping name.
 	static const TArray<FArenaBindingRow> Rows = {
-		{ TEXT("Move"), EPlayerMappableKeySlot::First, TEXT("Move Forward") },
-		{ TEXT("Move"), EPlayerMappableKeySlot::Second, TEXT("Move Backward") },
-		{ TEXT("Move"), EPlayerMappableKeySlot::Third, TEXT("Move Right") },
-		{ TEXT("Move"), EPlayerMappableKeySlot::Fourth, TEXT("Move Left") },
+		{ TEXT("MoveForward"), EPlayerMappableKeySlot::First, TEXT("Move Forward") },
+		{ TEXT("MoveBackward"), EPlayerMappableKeySlot::First, TEXT("Move Backward") },
+		{ TEXT("MoveRight"), EPlayerMappableKeySlot::First, TEXT("Move Right") },
+		{ TEXT("MoveLeft"), EPlayerMappableKeySlot::First, TEXT("Move Left") },
 		{ TEXT("Jump"), EPlayerMappableKeySlot::First, TEXT("Jump") },
 		{ TEXT("Crouch"), EPlayerMappableKeySlot::First, TEXT("Crouch") },
 		{ TEXT("Crouch"), EPlayerMappableKeySlot::Second, TEXT("Crouch (alt)") },
@@ -51,8 +53,14 @@ FArenaDefaultInputLayout FArenaDefaultInputLayout::Build(UObject* Outer)
 {
 	FArenaDefaultInputLayout Layout;
 
-	Layout.Move = MakeMappableAction(Outer, TEXT("IA_Arena_Move"), EInputActionValueType::Axis2D,
-		TEXT("Move"), TEXT("Move"));
+	Layout.MoveForward = MakeMappableAction(Outer, TEXT("IA_Arena_MoveForward"), EInputActionValueType::Boolean,
+		TEXT("MoveForward"), TEXT("Move Forward"));
+	Layout.MoveBackward = MakeMappableAction(Outer, TEXT("IA_Arena_MoveBackward"), EInputActionValueType::Boolean,
+		TEXT("MoveBackward"), TEXT("Move Backward"));
+	Layout.MoveRight = MakeMappableAction(Outer, TEXT("IA_Arena_MoveRight"), EInputActionValueType::Boolean,
+		TEXT("MoveRight"), TEXT("Move Right"));
+	Layout.MoveLeft = MakeMappableAction(Outer, TEXT("IA_Arena_MoveLeft"), EInputActionValueType::Boolean,
+		TEXT("MoveLeft"), TEXT("Move Left"));
 
 	// Look stays non-mappable (raw mouse).
 	Layout.Look = NewObject<UInputAction>(Outer, TEXT("IA_Arena_Look"));
@@ -74,29 +82,14 @@ FArenaDefaultInputLayout FArenaDefaultInputLayout::Build(UObject* Outer)
 	UInputMappingContext* Context = NewObject<UInputMappingContext>(Outer, TEXT("IMC_Arena_Default"));
 	Layout.Context = Context;
 
-	// Move: X = right, Y = forward (UE template convention). MapKey order is
-	// the slot order in BindingRows(): W, S, D, A.
-	{
-		// W -> +Y
-		FEnhancedActionKeyMapping& W = Context->MapKey(Layout.Move, EKeys::W);
-		UInputModifierSwizzleAxis* SwizzleW = NewObject<UInputModifierSwizzleAxis>(Outer);
-		SwizzleW->Order = EInputAxisSwizzle::YXZ;
-		W.Modifiers.Add(SwizzleW);
-
-		// S -> -Y
-		FEnhancedActionKeyMapping& S = Context->MapKey(Layout.Move, EKeys::S);
-		UInputModifierSwizzleAxis* SwizzleS = NewObject<UInputModifierSwizzleAxis>(Outer);
-		SwizzleS->Order = EInputAxisSwizzle::YXZ;
-		S.Modifiers.Add(SwizzleS);
-		S.Modifiers.Add(NewObject<UInputModifierNegate>(Outer));
-
-		// D -> +X
-		Context->MapKey(Layout.Move, EKeys::D);
-
-		// A -> -X
-		FEnhancedActionKeyMapping& A = Context->MapKey(Layout.Move, EKeys::A);
-		A.Modifiers.Add(NewObject<UInputModifierNegate>(Outer));
-	}
+	// Move: four independent Boolean actions, one key each, no modifiers -
+	// AArenaCharacter::Input_MoveForward/.../Input_MoveLeft compose them into
+	// the actual 2D wish direction. See ArenaDefaultInputLayout.h for why this
+	// isn't one Axis2D action with per-key Swizzle/Negate modifiers anymore.
+	Context->MapKey(Layout.MoveForward, EKeys::W);
+	Context->MapKey(Layout.MoveBackward, EKeys::S);
+	Context->MapKey(Layout.MoveRight, EKeys::D);
+	Context->MapKey(Layout.MoveLeft, EKeys::A);
 
 	// Look: mouse XY; negate Y so mouse-up looks up.
 	{

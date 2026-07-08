@@ -43,7 +43,19 @@ struct ARENAGAMEPLAY_API FArenaDefaultInputLayout
 {
 	UInputMappingContext* Context = nullptr;
 
-	UInputAction* Move = nullptr;
+	// Four independent Boolean actions rather than one shared Axis2D "Move"
+	// action with per-slot modifiers - see Input_Move's callers in
+	// ArenaCharacter.cpp for why (UE 5.8 EnhancedInput bug: rebuilding player-
+	// mappable control mappings resolves a mapping's *currently bound key* via
+	// a query that never filters by PlayerMappableKeySlot, so every key
+	// registered under one shared MappingName gets cross-applied with every
+	// other slot's modifiers - fine for same-modifier alt-key slots like
+	// Crouch/NextWeapon/PrevWeapon below, but silently corrupts an axis built
+	// from four *different* per-slot modifiers into a constant value).
+	UInputAction* MoveForward = nullptr;
+	UInputAction* MoveBackward = nullptr;
+	UInputAction* MoveRight = nullptr;
+	UInputAction* MoveLeft = nullptr;
 	UInputAction* Look = nullptr;
 	UInputAction* Jump = nullptr;
 	UInputAction* Crouch = nullptr;
