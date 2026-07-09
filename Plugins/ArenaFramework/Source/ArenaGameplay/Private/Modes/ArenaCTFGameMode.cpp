@@ -15,6 +15,16 @@ void AArenaCTFGameMode::InitGame(const FString& MapName, const FString& Options,
 	Super::InitGame(MapName, Options, ErrorMessage);
 	// The team "score limit" is captures in CTF (Q3 capturelimit 8).
 	FragLimit = UGameplayStatics::GetIntOption(Options, TEXT("capturelimit"), 8);
+
+	// The main menu's Mode+Map combo can drift out of sync (picking CTF mode
+	// then manually reselecting a non-CTF map isn't revalidated client-side) -
+	// this is the last, always-reached point to catch it server-side: a CTF
+	// match with no flags for one or both teams can never be won by capture.
+	if (!FindFlag(0) || !FindFlag(1))
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[Arena][CTF] %s has no flag(s) for one or both teams - "
+			"this map isn't CTF-capable, captures will never be possible"), *MapName);
+	}
 }
 
 AArenaFlag* AArenaCTFGameMode::FindFlag(uint8 TeamId) const

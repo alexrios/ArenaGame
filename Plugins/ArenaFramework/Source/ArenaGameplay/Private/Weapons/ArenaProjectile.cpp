@@ -138,7 +138,8 @@ void AArenaProjectile::Explode(AActor* DirectHitActor, const FVector& Location)
 			UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(DirectHitActor))
 		{
 			UArenaCombatStatics::ApplyArenaDamage(TargetASC, SourceASC, DirectDamage, DirectModTag);
-			UArenaCombatStatics::ApplyKnockback(DirectHitActor, GetVelocity().GetSafeNormal(), DirectDamage);
+			UArenaCombatStatics::ApplyKnockback(DirectHitActor, GetVelocity().GetSafeNormal(),
+				DirectDamage * UArenaCombatStatics::GetDamageOutputMultiplier(SourceASC));
 		}
 	}
 
@@ -185,7 +186,8 @@ void AArenaProjectile::Explode(AActor* DirectHitActor, const FVector& Location)
 				// Q3 radial knockback: direction to target center +24 qu (75 uu) Z lift.
 				const FVector KnockDir =
 					(Target->GetActorLocation() + FVector(0, 0, 75.0f) - Location).GetSafeNormal();
-				UArenaCombatStatics::ApplyKnockback(Target, KnockDir, Damage);
+				UArenaCombatStatics::ApplyKnockback(Target, KnockDir,
+					Damage * UArenaCombatStatics::GetDamageOutputMultiplier(SourceASC));
 			}
 		}
 	}

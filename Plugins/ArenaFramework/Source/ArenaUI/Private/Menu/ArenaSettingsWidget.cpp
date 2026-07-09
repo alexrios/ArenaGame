@@ -330,8 +330,18 @@ FReply UArenaSettingsWidget::NativeOnPreviewMouseButtonDown(const FGeometry& InG
 {
 	if (ArmedRow != INDEX_NONE)
 	{
-		CommitRebind(InMouseEvent.GetEffectingButton());
-		return FReply::Handled();
+		// Only a click ON the armed row's own button is a rebind attempt - a
+		// click anywhere else (Back, Reset, a different binding row) must not
+		// silently rebind to that mouse button instead of activating it.
+		// Cancel the same as Escape and let the click fall through to whatever
+		// it actually landed on.
+		if (BindingButtons.IsValidIndex(ArmedRow) && BindingButtons[ArmedRow]->IsHovered())
+		{
+			CommitRebind(InMouseEvent.GetEffectingButton());
+			return FReply::Handled();
+		}
+		ArmedRow = INDEX_NONE;
+		RefreshBindingLabels();
 	}
 	return Super::NativeOnPreviewMouseButtonDown(InGeometry, InMouseEvent);
 }
@@ -485,6 +495,14 @@ void UArenaSettingsWidget::NativeDestruct()
 			UserSettings->UnregisterInputMappingContext(RegisteredContext);
 		}
 		RegisteredContext = nullptr;
+	}
+
+	// RemoveFromParent() alone leaves Slate's keyboard focus target dangling -
+	// nothing else claims it until the player clicks something. Hand it back to
+	// whichever panel (main menu / pause menu) opened this overlay.
+	if (UUserWidget* Owner = OwningPanel.Get())
+	{
+		Owner->SetKeyboardFocus();
 	}
 
 	Super::NativeDestruct();

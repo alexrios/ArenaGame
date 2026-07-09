@@ -27,6 +27,12 @@ public:
 	void TogglePauseMenu();
 	void ClosePauseMenu();
 
+	// Registers the currently-open Settings overlay (opened fire-and-forget by
+	// ArenaPanelWidget::OpenSettings, z-order 30, above PauseMenu/EndGameScreen
+	// at 10) so an automatic match-end HUD transition can close it instead of
+	// leaving it visually stranded above a swapped-out panel with no focus.
+	void RegisterSettingsOverlay(UUserWidget* Settings);
+
 protected:
 	// Key bindings attach lazily: the PC's InputComponent doesn't exist yet at
 	// HUD BeginPlay time.
@@ -41,4 +47,7 @@ protected:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UUserWidget> EndGameScreen;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UUserWidget> ActiveSettings;
 };

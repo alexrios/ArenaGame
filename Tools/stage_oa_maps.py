@@ -178,10 +178,43 @@ def _clip_winding(winding, normal, dist, epsilon=0.01):
     return new_points if len(new_points) >= 3 else None
 
 
+def _winding_normal_matches_plane(winding, normal):
+    """Sanity check: a correctly-wound face's vertices, taken in order, must
+    have a triangle-fan normal that agrees with the plane's own outward
+    normal - exactly the invariant an inverted-winding bug violates (shipped
+    silently once: commit 9c57750, oa_bases3 CTF bots stuck/never capture)."""
+    if len(winding) < 3:
+        return True
+    e1 = tuple(winding[1][i] - winding[0][i] for i in range(3))
+    e2 = tuple(winding[2][i] - winding[0][i] for i in range(3))
+    return _dot(_cross(e1, e2), normal) > 0.0
+
+
+MIN_TRIANGLE_AREA_QU2 = 0.01  # quake units^2 - see _triangle_area callers below
+
+
+def _triangle_area(a, b, c):
+    """Area of triangle a,b,c via half the cross-product magnitude - used to
+    drop near-zero-area slivers _clip_winding can produce (a brush plane
+    nearly tangent to another), which are a source of NaN/garbage face
+    normals for Chaos collision and Recast navmesh generation."""
+    e1 = tuple(b[i] - a[i] for i in range(3))
+    e2 = tuple(c[i] - a[i] for i in range(3))
+    cx, cy, cz = _cross(e1, e2)
+    return 0.5 * math.sqrt(cx * cx + cy * cy + cz * cz)
+
+
 def brush_windings(brush, brushsides, planes):
     """One convex winding per brush side that survives clipping against
-    every other side - the brush's exact solid collision hull."""
+    every other side - the brush's exact solid collision hull. Returns
+    (windings, mismatch_count): mismatch_count counts accepted windings whose
+    vertex order disagrees with their plane's outward normal - should always
+    be 0. A nonzero count means a future edit to _clip_winding/
+    _base_winding_for_plane (or a partial revert) reintroduced the exact
+    inverted-collision bug class fixed in 9c57750, and this catches it at
+    staging time instead of only via a full bot-navigation playtest."""
     windings = []
+    mismatches = 0
     side_range = range(brush['first_side'], brush['first_side'] + brush['num_sides'])
     side_planes = [planes[brushsides[s]['plane_num']] for s in side_range]
     for i, plane in enumerate(side_planes):
@@ -191,8 +224,10 @@ def brush_windings(brush, brushsides, planes):
                 continue
             w = _clip_winding(w, other['normal'], other['dist'])
         if w:
+            if not _winding_normal_matches_plane(w, plane['normal']):
+                mismatches += 1
             windings.append(w)
-    return windings
+    return windings, mismatches
 
 
 # --------------------------------------------------------------------- TGA --
@@ -506,7 +541,19 @@ def stage_map(map_name):
     # ---- collision from brush windings (SOLID|PLAYERCLIP, not TRIGGER) ----
     collision_verts, collision_tris = [], []
     hurt_brushes = []  # (contents, windings) for lava/slime -> per-brush HurtVolume (workstream B entity pass)
-    for brush in bsp['brushes']:
+    # Scoped to the worldspawn model's own brush range, mirroring
+    # _gather_render_faces(bsp, worldmodel) above - NOT the flat bsp['brushes']
+    # array. CONTENTS_TRIGGER never actually appears on real content (verified
+    # across all 72 staged maps: 0/3054 textures set it - "trigger-ness" is a
+    # brush-ENTITY property, not a content flag), so without this scoping every
+    # solid brush belonging to trigger_teleport/push/hurt/multiple and
+    # func_door/button/plat/train submodels was baked into permanent static
+    # collision - an invisible solid wall sitting on top of every teleporter,
+    # jump pad, hazard trigger, and door on most of the map roster.
+    worldspawn_brushes = range(worldmodel['first_brush'], worldmodel['first_brush'] + worldmodel['num_brushes'])
+    winding_mismatches = 0
+    for brush_idx in worldspawn_brushes:
+        brush = bsp['brushes'][brush_idx]
         if brush['shader_num'] < 0:
             continue
         tex = bsp['textures'][brush['shader_num']]
@@ -515,16 +562,20 @@ def stage_map(map_name):
             continue
         windings = None
         if contents & (CONTENTS_SOLID | CONTENTS_PLAYERCLIP):
-            windings = brush_windings(brush, bsp['brushsides'], bsp['planes'])
+            windings, mismatches = brush_windings(brush, bsp['brushsides'], bsp['planes'])
+            winding_mismatches += mismatches
             for w in windings:
                 base = len(collision_verts)
                 for p in w:
                     collision_verts.append(quake_to_gltf_pos(p))
                 for i in range(1, len(w) - 1):
+                    if _triangle_area(w[0], w[i], w[i + 1]) < MIN_TRIANGLE_AREA_QU2:
+                        continue
                     collision_tris.append((base, base + i, base + i + 1))
         if contents & (CONTENTS_LAVA | CONTENTS_SLIME):
             if windings is None:
-                windings = brush_windings(brush, bsp['brushsides'], bsp['planes'])
+                windings, mismatches = brush_windings(brush, bsp['brushsides'], bsp['planes'])
+                winding_mismatches += mismatches
             # Spawned directly as an ArenaHurtVolume actor (ImportOAMaps.py),
             # bypassing Interchange - needs the direct mirror, not the glTF one
             # (see quake_to_ue_direct docstring). Transform every corner then
@@ -584,12 +635,17 @@ def stage_map(map_name):
         'entities': resolved_entities,
         'hurt_brushes': hurt_brushes,
         'primitives': primitive_info,
+        'winding_mismatches': winding_mismatches,
         'world_glb': os.path.abspath(os.path.join(out_dir, 'World.glb')) if primitives else None,
         'collision_glb': os.path.abspath(os.path.join(out_dir, 'Collision.glb')) if collision_tris else None,
         'lightmap_tga': os.path.abspath(os.path.join(out_dir, 'Lightmap.tga')),
     }
     print(f'{map_name}: {len(primitives)} world primitives, {len(collision_tris)} collision tris, '
           f'{len(resolved_entities)} entities, {len(hurt_brushes)} lava/slime brushes, sky={sky_present}')
+    if winding_mismatches:
+        print(f'{map_name}: WINDING SANITY FAIL - {winding_mismatches} collision winding(s) disagree '
+              f'with their plane normal (inverted-collision bug class, see commit 9c57750) - '
+              f'navmesh/collision on this map is likely corrupted', file=sys.stderr)
     return manifest
 
 
@@ -622,6 +678,10 @@ def main():
     print(f'\nStaged {len(manifest["maps"])}/{len(map_names)} map(s) -> {os.path.abspath(STAGING)}')
     if failed:
         print(f'FAILED ({len(failed)}): {", ".join(failed)}')
+    winding_bad = [m for m, e in manifest['maps'].items() if e.get('winding_mismatches')]
+    if winding_bad:
+        print(f'WINDING SANITY FAIL ({len(winding_bad)}): {", ".join(winding_bad)} - '
+              f'see per-map warnings above, do not trust these maps\' navmesh/collision until fixed')
 
 
 if __name__ == '__main__':

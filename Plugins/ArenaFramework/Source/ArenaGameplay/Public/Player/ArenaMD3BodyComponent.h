@@ -110,9 +110,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Arena|MD3")
 	void SetTeamId(int32 NewTeamId);
 
-	// Q3 cgame: kicks the torso into TORSO_ATTACK for the weapon's fire anim.
+	// Q3 cgame: kicks the torso into TORSO_ATTACK for the weapon's fire anim -
+	// or TORSO_ATTACK2 for the Gauntlet's melee swing (bMelee).
 	UFUNCTION(BlueprintCallable, Category = "Arena|MD3")
-	void NotifyAttack();
+	void NotifyAttack(bool bMelee = false);
 
 	// Plays a BOTH_DEATH/DEAD anim (no ragdoll for MD3 pawns) and stops legs/
 	// torso independence (both play the same death sequencer state).
@@ -194,6 +195,12 @@ protected:
 	// Torso reverts to TORSO_STAND once the current attack/gesture anim has
 	// played out (Time since NotifyAttack exceeds the anim's duration).
 	float TorsoOverrideEndTime = -1.0f;
+
+	// LEGS_LAND: held briefly right after touchdown (falling -> grounded),
+	// same override-window pattern as TorsoOverrideEndTime. Cleared early if
+	// the character jumps again before it expires.
+	float LegsLandOverrideEndTime = -1.0f;
+	bool bWasFalling = false;
 
 	// Below this ground speed (uu/s), legs go idle rather than walk.
 	UPROPERTY(EditDefaultsOnly, Category = "Arena|MD3")

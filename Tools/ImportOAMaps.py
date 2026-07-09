@@ -419,6 +419,47 @@ def import_map(map_name):
                 'box_extent', unreal.Vector(*ext))
         spawned_teleporters += 1
 
+    # ---- entities: jump pads (trigger_push, aimed at a target/target_position
+    # or info_notnull "apex" entity via target/targetname - same classname-
+    # agnostic link as teleporters above). Previously silently dropped
+    # entirely (absent from ITEM_CLASS_BY_ENTITY, the dedicated per-classname
+    # loops, AND UNSUPPORTED_ENTITY_CLASSES - not even logged as skipped),
+    # stranding bots and players on any map whose connectivity relies on a
+    # jump pad. AArenaJumpPad's ApexTarget just needs an actor to read
+    # GetActorLocation() from, so a plain TargetPoint stands in for the
+    # (unspawned) Q3 aim entity, same role ArenaTeleportDestination plays for
+    # trigger_teleport's target. ----
+    push_targets = {e['target'] for e in entry['entities']
+                    if e.get('classname') == 'trigger_push' and e.get('target')}
+    apex_by_targetname = {}
+    for e in entry['entities']:
+        targetname = e.get('targetname')
+        if not targetname or targetname not in push_targets or 'location_ue' not in e:
+            continue
+        x, y, z = e['location_ue']
+        apex_by_targetname[targetname] = spawn(eas, unreal.TargetPoint, unreal.Vector(x, y, z),
+                                               label=f'JumpPadApex_{targetname}')
+
+    spawned_jump_pads = 0
+    for e in entry['entities']:
+        if e.get('classname') != 'trigger_push' or 'location_ue' not in e:
+            continue
+        target = e.get('target')
+        apex = apex_by_targetname.get(target)
+        if not apex:
+            unreal.log_warning(f'[OAMap] {map_name}: trigger_push target "{target}" '
+                               f'has no matching apex entity - skipped')
+            continue
+        x, y, z = e['location_ue']
+        pad = spawn(eas, unreal.ArenaJumpPad, unreal.Vector(x, y, z),
+                    label=f'JumpPad_{spawned_jump_pads}')
+        pad.set_editor_property('apex_target', apex)
+        ext = e.get('brush_extent_ue')
+        if ext:
+            pad.get_editor_property('trigger_volume').set_editor_property(
+                'box_extent', unreal.Vector(*ext))
+        spawned_jump_pads += 1
+
     # ---- map-bounds safety net (user feedback: Q3 has no engine kill-Z
     # fallback we can rely on - a gap in collision extraction must not let
     # characters fall forever) ----
@@ -457,7 +498,7 @@ def import_map(map_name):
     unreal.log(f'[OAMap] {map_name}: world={bool(world_mesh)} collision={bool(collision_mesh)} '
                f'player_starts={spawned_starts}/{expected_starts} '
                f'items={spawned_items} flags={spawned_flags} teleporters={spawned_teleporters} '
-               f'level={level_path}')
+               f'jump_pads={spawned_jump_pads} level={level_path}')
 
 
 failed_maps = []

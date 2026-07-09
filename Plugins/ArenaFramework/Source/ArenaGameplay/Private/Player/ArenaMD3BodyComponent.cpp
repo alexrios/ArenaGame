@@ -140,14 +140,15 @@ void UArenaMD3BodyComponent::RefreshSkinVariant()
 	}
 }
 
-void UArenaMD3BodyComponent::NotifyAttack()
+void UArenaMD3BodyComponent::NotifyAttack(bool bMelee)
 {
 	if (!ModelData || bDead)
 	{
 		return;
 	}
-	TorsoSeq.SetAnim(EArenaMD3Anim::TorsoAttack);
-	const FArenaMD3AnimDef& Def = ModelData->GetAnimDef(EArenaMD3Anim::TorsoAttack);
+	const EArenaMD3Anim Anim = bMelee ? EArenaMD3Anim::TorsoAttack2 : EArenaMD3Anim::TorsoAttack;
+	TorsoSeq.SetAnim(Anim);
+	const FArenaMD3AnimDef& Def = ModelData->GetAnimDef(Anim);
 	TorsoOverrideEndTime = GetWorld()->GetTimeSeconds() + (Def.Num / FMath::Max(Def.Fps, 1.0f));
 }
 
@@ -414,7 +415,28 @@ void UArenaMD3BodyComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 
 	if (!bDead)
 	{
-		LegsState = DeriveLegsState();
+		const UArenaCharacterMovementComponent* Movement = CachedMovement.Get();
+		const bool bIsFalling = Movement && Movement->IsFalling();
+		if (bIsFalling)
+		{
+			LegsLandOverrideEndTime = -1.0f; // re-jumping cancels any pending land-hold
+		}
+		else if (bWasFalling)
+		{
+			// Just touched down: hold LEGS_LAND for its own duration before
+			// DeriveLegsState() resumes driving the ground-movement pose -
+			// otherwise the imported LEGS_LAND clip (present for every model)
+			// never plays, going straight from jump pose to walk/idle.
+			const FArenaMD3AnimDef& LandDef = ModelData->GetAnimDef(EArenaMD3Anim::LegsLand);
+			LegsLandOverrideEndTime = GetWorld()->GetTimeSeconds() + (LandDef.Num / FMath::Max(LandDef.Fps, 1.0f));
+		}
+		bWasFalling = bIsFalling;
+
+		if (LegsLandOverrideEndTime >= 0.0f && GetWorld()->GetTimeSeconds() >= LegsLandOverrideEndTime)
+		{
+			LegsLandOverrideEndTime = -1.0f;
+		}
+		LegsState = (LegsLandOverrideEndTime >= 0.0f) ? EArenaMD3LegsState::Land : DeriveLegsState();
 		LegsSeq.SetAnim(LegsStateToAnim(LegsState));
 
 		if (TorsoOverrideEndTime >= 0.0f && GetWorld()->GetTimeSeconds() >= TorsoOverrideEndTime)

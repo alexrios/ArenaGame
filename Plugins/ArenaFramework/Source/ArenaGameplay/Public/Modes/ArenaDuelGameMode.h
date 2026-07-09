@@ -23,6 +23,12 @@ public:
 	// Assigns queue slots on first spawn request; only active duelers get pawns.
 	virtual void RestartPlayer(AController* NewPlayer) override;
 
+	// A disconnecting active dueler otherwise leaves CheckWinConditions() stuck
+	// forever at "nobody to lose to yet" (< 2 active duelers) - there is no
+	// other event that ends a Duel bout, so the match (and the whole queue
+	// behind it) never advances.
+	virtual void Logout(AController* Exiting) override;
+
 protected:
 	// Base logic restricted to the two active duelers (a waiting spectator at
 	// 0 points must never out-rank duelers driven negative by suicides).

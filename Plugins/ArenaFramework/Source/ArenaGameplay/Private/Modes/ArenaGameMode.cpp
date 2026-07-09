@@ -383,7 +383,9 @@ void AArenaGameMode::RespawnPlayer(AController* Controller)
 {
 	if (IsMatchInProgress() && IsValid(Controller) && !Controller->GetPawn())
 	{
-		// TODO(M2b): Q3 spawn selection - random among spawn points farthest from killer.
+		// Q3 spawn selection (farthest-from-death-location, random among the
+		// farthest half) lives in ChoosePlayerStart_Implementation, reached via
+		// RestartPlayer's FindPlayerStart call below.
 		RestartPlayer(Controller);
 	}
 }

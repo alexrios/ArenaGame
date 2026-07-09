@@ -50,6 +50,24 @@ bool AArenaDuelGameMode::IsActiveDueler(const AArenaPlayerState* PS) const
 	return PS && GetActiveDuelers().Contains(PS);
 }
 
+void AArenaDuelGameMode::Logout(AController* Exiting)
+{
+	AArenaPlayerState* ExitingPS = Exiting ? Exiting->GetPlayerState<AArenaPlayerState>() : nullptr;
+	if (IsMatchInProgress() && ExitingPS && IsActiveDueler(ExitingPS))
+	{
+		TArray<AArenaPlayerState*> Duelers = GetActiveDuelers();
+		Duelers.Remove(ExitingPS);
+		if (Duelers.Num() == 1)
+		{
+			UE_LOG(LogTemp, Log, TEXT("[Arena][Duel] %s disconnected mid-bout, awarding the bout to %s"),
+				*ExitingPS->GetPlayerName(), *Duelers[0]->GetPlayerName());
+			EndArenaMatch(Duelers[0]);
+		}
+	}
+
+	Super::Logout(Exiting);
+}
+
 void AArenaDuelGameMode::RestartPlayer(AController* NewPlayer)
 {
 	AArenaPlayerState* ArenaPS = NewPlayer ? NewPlayer->GetPlayerState<AArenaPlayerState>() : nullptr;

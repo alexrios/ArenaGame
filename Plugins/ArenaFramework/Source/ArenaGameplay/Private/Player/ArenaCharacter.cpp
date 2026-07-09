@@ -195,7 +195,7 @@ void AArenaCharacter::PlayFireEffects()
 	}
 	if (MD3BodyComponent->HasValidModel())
 	{
-		MD3BodyComponent->NotifyAttack();
+		MD3BodyComponent->NotifyAttack(Weapon && Weapon->WeaponSlot == 1); // slot 1 = Gauntlet melee
 	}
 	ViewModelComponent->NotifyFire();
 	if (HasAuthority())
@@ -206,16 +206,17 @@ void AArenaCharacter::PlayFireEffects()
 
 void AArenaCharacter::MulticastFireFX_Implementation()
 {
-	if (MD3BodyComponent->HasValidModel())
-	{
-		MD3BodyComponent->NotifyAttack();
-	}
-	ViewModelComponent->NotifyFire();
 	if (IsLocallyControlled())
 	{
-		return; // owner already played the predicted sound
+		return; // owner already played the predicted anim/kick/flash/sound - this
+		        // multicast is only for everyone else's view of this character
 	}
 	const UArenaWeaponDefinition* Weapon = WeaponComponent->GetCurrentWeapon();
+	if (MD3BodyComponent->HasValidModel())
+	{
+		MD3BodyComponent->NotifyAttack(Weapon && Weapon->WeaponSlot == 1); // slot 1 = Gauntlet melee
+	}
+	ViewModelComponent->NotifyFire();
 	if (Weapon && !Weapon->FireSound.IsNull())
 	{
 		UGameplayStatics::PlaySoundAtLocation(this, Weapon->FireSound.LoadSynchronous(), GetActorLocation());

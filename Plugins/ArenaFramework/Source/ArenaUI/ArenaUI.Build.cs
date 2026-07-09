@@ -20,8 +20,6 @@ public class ArenaUI : ModuleRules
 			"UMG",
 			"Slate",
 			"SlateCore",
-			"CommonUI",
-			"CommonInput",
 			"GameplayTags"
 		});
 	}

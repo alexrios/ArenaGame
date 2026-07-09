@@ -10,7 +10,7 @@
  *   damage_in (x attacker's DamageOutputMultiplier - Quad, captured at spec
  *   creation = fire time) ->
  *   1. [knockback handled by the applier, not here - momentum precedes protection]
- *   2. team protection            (M6 - TODO when teams exist)
+ *   2. team protection            (friendly-fire-off, gated by the Arena.FriendlyFire CVar)
  *   3. BattleSuit: radial -> 0, direct x0.5
  *   4. self-damage x0.5           (skipped for Environmental - Q3 attacker=world)
  *   5. floor at 1

@@ -127,11 +127,10 @@ git-ignored and fully regeneratable. Treat none of it as precious.
 
 - Movement state added on hit or teleport isn't captured in a `FSavedMove` yet, so it can
   desync between the server and non-host clients.
-- A flag carrier who disconnects (as opposed to dying) leaves the flag stuck where they were.
-- A Duel match has no way to end if one of the two active players disconnects.
-- Closing the settings overlay doesn't give keyboard focus back until you click something.
-- Imported OpenArena maps can carry over geometry issues (inverted collision winding, mostly)
-  that nothing catches automatically. Playtest a map before trusting it.
+- `Tools/stage_oa_maps.py` now scopes collision to the worldspawn brush range and checks every
+  collision winding's normal against its source plane (both previously unchecked - see git log),
+  but only maps restaged/reimported after that fix have it. Playtest a map before trusting it,
+  and prefer re-running `Tools/regen_all.py` over relying on already-imported `Content/`.
 
 ## Not built yet
 

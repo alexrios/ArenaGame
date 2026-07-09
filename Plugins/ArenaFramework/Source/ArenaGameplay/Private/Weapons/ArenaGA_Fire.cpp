@@ -139,7 +139,8 @@ void UArenaGA_Fire::FireHitscan(AArenaCharacter* Character, const UArenaWeaponDe
 				break;
 			}
 			UArenaCombatStatics::ApplyArenaDamage(TargetASC, SourceASC, Weapon->Damage, Weapon->ModTag);
-			UArenaCombatStatics::ApplyKnockback(HitActor, PelletDir, Weapon->Damage);
+			UArenaCombatStatics::ApplyKnockback(HitActor, PelletDir,
+				Weapon->Damage * UArenaCombatStatics::GetDamageOutputMultiplier(SourceASC));
 			Params.AddIgnoredActor(HitActor);
 			--BodiesLeft;
 		}

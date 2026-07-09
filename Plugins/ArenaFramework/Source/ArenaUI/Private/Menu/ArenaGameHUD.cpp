@@ -76,6 +76,11 @@ void AArenaGameHUD::ClosePauseMenu()
 	}
 }
 
+void AArenaGameHUD::RegisterSettingsOverlay(UUserWidget* Settings)
+{
+	ActiveSettings = Settings;
+}
+
 void AArenaGameHUD::UpdateEndGameScreen()
 {
 	const AArenaGameState* GS = GetWorld()->GetGameState<AArenaGameState>();
@@ -84,6 +89,14 @@ void AArenaGameHUD::UpdateEndGameScreen()
 	if (bPostMatch && !EndGameScreen)
 	{
 		ClosePauseMenu();
+		if (ActiveSettings)
+		{
+			// Settings can be open above the pause menu when the match ends -
+			// without this it's left rendering, cut off from keyboard focus,
+			// on top of the freshly-created EndGameScreen underneath it.
+			ActiveSettings->RemoveFromParent();
+			ActiveSettings = nullptr;
+		}
 		EndGameScreen = CreateWidget<UArenaEndGameWidget>(GetOwningPlayerController(),
 			UArenaEndGameWidget::StaticClass());
 		if (EndGameScreen)

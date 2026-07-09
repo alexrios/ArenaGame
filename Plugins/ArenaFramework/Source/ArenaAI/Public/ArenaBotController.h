@@ -76,6 +76,10 @@ protected:
 	FVector CurrentAimError = FVector::ZeroVector;
 	float NextAimErrorTime = 0.0f;
 	float NextEscortRepathTime = 0.0f;
+	// Throttles the Collect-state wander fallback (PickGoal() returned null -
+	// nothing collectible reachable right now) so a stubborn navmesh failure
+	// re-rolls every few seconds instead of every 0.2s think tick.
+	float NextWanderRepathTime = 0.0f;
 
 	FTimerHandle ThinkTimerHandle;
 };

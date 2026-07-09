@@ -259,7 +259,8 @@ void AArenaBotController::UpdateWeaponChoice(float EnemyDistance)
 		return !Def->AmmoAttribute.IsValid() || ASC->GetNumericAttribute(Def->AmmoAttribute) >= Def->AmmoPerShot;
 	};
 
-	// Q3-ish preference: rail at range, rockets at mid (never point-blank), MG fallback.
+	// Q3-ish preference: rail at range, rockets/lightning/grenade at mid (never
+	// point-blank), shotgun/plasma close, MG fallback, gauntlet when even MG is dry.
 	TSubclassOf<UArenaWeaponDefinition> Choice = UArenaWD_Machinegun::StaticClass();
 	if (EnemyDistance > 2200.0f && HasAmmoFor(UArenaWD_Railgun::StaticClass()))
 	{
@@ -269,9 +270,23 @@ void AArenaBotController::UpdateWeaponChoice(float EnemyDistance)
 	{
 		Choice = UArenaWD_RocketLauncher::StaticClass();
 	}
+	else if (EnemyDistance > 500.0f && HasAmmoFor(UArenaWD_LightningGun::StaticClass()))
+	{
+		// Sustained mid-range hitscan - no splash self-risk, preferred over
+		// Machinegun whenever it's available at all.
+		Choice = UArenaWD_LightningGun::StaticClass();
+	}
+	else if (EnemyDistance > 500.0f && HasAmmoFor(UArenaWD_GrenadeLauncher::StaticClass()))
+	{
+		Choice = UArenaWD_GrenadeLauncher::StaticClass(); // indirect-fire fallback
+	}
 	else if (EnemyDistance < 500.0f && HasAmmoFor(UArenaWD_Shotgun::StaticClass()))
 	{
 		Choice = UArenaWD_Shotgun::StaticClass();
+	}
+	else if (EnemyDistance < 500.0f && HasAmmoFor(UArenaWD_PlasmaGun::StaticClass()))
+	{
+		Choice = UArenaWD_PlasmaGun::StaticClass(); // close-mid spam alternative
 	}
 	else if (!HasAmmoFor(UArenaWD_Machinegun::StaticClass()))
 	{
@@ -407,6 +422,22 @@ void AArenaBotController::Think()
 			if (CurrentGoal.IsValid())
 			{
 				MoveToGoal(CurrentGoal.Get());
+			}
+			else if (Now >= NextWanderRepathTime)
+			{
+				// Nothing collectible reachable right now (everything taken/on
+				// AvoidUntil cooldown, no CTF objective) - wander instead of
+				// standing still forever (PLAN_OA_INTEGRATION.md's original spec
+				// for this branch, never actually implemented).
+				NextWanderRepathTime = Now + FMath::FRandRange(3.0f, 6.0f);
+				if (UNavigationSystemV1* NavSys = FNavigationSystem::GetCurrent<UNavigationSystemV1>(GetWorld()))
+				{
+					FNavLocation WanderPoint;
+					if (NavSys->GetRandomReachablePointInRadius(MyPawn->GetActorLocation(), 3000.0f, WanderPoint))
+					{
+						MoveToLocation(WanderPoint.Location, 80.0f);
+					}
+				}
 			}
 		}
 		break;

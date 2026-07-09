@@ -39,4 +39,10 @@ protected:
 	UVerticalBox* ConstructRootColumn();
 	UButton* MakeButton(UVerticalBox* Parent, const FString& Label, FName Handler);
 	void AddTitle(UVerticalBox* Parent, const FString& Text, int32 FontSize = 36);
+
+	// Set on the settings overlay by OpenSettings() so it can hand keyboard
+	// focus back to whichever panel opened it once closed - RemoveFromParent()
+	// alone leaves Slate's focus target dangling (nothing gets it) until the
+	// player clicks something.
+	UPROPERTY(Transient) TWeakObjectPtr<UUserWidget> OwningPanel;
 };

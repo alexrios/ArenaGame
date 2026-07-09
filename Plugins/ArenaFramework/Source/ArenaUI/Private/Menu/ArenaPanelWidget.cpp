@@ -12,6 +12,7 @@
 #include "Components/VerticalBox.h"
 #include "Components/VerticalBoxSlot.h"
 #include "Kismet/GameplayStatics.h"
+#include "Menu/ArenaGameHUD.h"
 #include "Menu/ArenaSettingsWidget.h"
 #include "Kismet/KismetSystemLibrary.h"
 
@@ -100,8 +101,13 @@ void UArenaPanelWidget::OpenSettings()
 	if (UArenaSettingsWidget* Settings =
 		CreateWidget<UArenaSettingsWidget>(GetOwningPlayer(), UArenaSettingsWidget::StaticClass()))
 	{
+		Settings->OwningPanel = this;
 		Settings->AddToViewport(30); // above the pause menu / end-game screen (10)
 		Settings->SetKeyboardFocus();
+		if (AArenaGameHUD* GameHUD = Cast<AArenaGameHUD>(GetOwningPlayer()->GetHUD()))
+		{
+			GameHUD->RegisterSettingsOverlay(Settings);
+		}
 	}
 }
 

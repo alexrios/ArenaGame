@@ -148,6 +148,20 @@ void AArenaDebugHUD::DrawHUD()
 			DrawStatusCluster(Pawn);
 		}
 	}
+	else if (!bPostMatch)
+	{
+		// Duel: a queued (non-active) player has no pawn and nothing else on
+		// screen explains why - DuelQueueIndex only gets set by
+		// AArenaDuelGameMode::RestartPlayer, so this is mode-agnostic (stays
+		// -1, the default, in every other game mode).
+		const AArenaPlayerState* ArenaPS = GetOwningPlayerController()
+			? GetOwningPlayerController()->GetPlayerState<AArenaPlayerState>() : nullptr;
+		if (ArenaPS && ArenaPS->DuelQueueIndex >= 0)
+		{
+			DrawTextLine(FString::Printf(TEXT("Spectating - queue slot #%d"), ArenaPS->DuelQueueIndex + 1),
+				Canvas->SizeX * 0.5f, Canvas->SizeY * 0.5f, FLinearColor::White, true, true);
+		}
+	}
 
 	DrawMatchInfo();
 	DrawKillFeed();

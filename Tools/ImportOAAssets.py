@@ -93,8 +93,29 @@ def material_for(tex_file):
             # meshes - without this explicit set, skeletal usage renders fine in
             # the editor (which compiles missing permutations on demand) but is
             # invisible/broken in PIE and packaged builds (no on-demand compile).
+            # Player parts also drive morph targets (Workstream A's MD3 vertex
+            # animation), which is its own separate shader permutation flag -
+            # missing it renders body parts flat grey in PIE (editor still looks
+            # fine, same on-demand-compile trap).
             fallback_mat.set_editor_property('used_with_static_mesh', True)
             fallback_mat.set_editor_property('used_with_skeletal_mesh', True)
+            fallback_mat.set_editor_property('used_with_morph_targets', True)
+            # An unconnected BaseColor defaults to black, so with no baked GI
+            # anywhere in this project (all lights are Movable/dynamic - see
+            # Tools/CreateCTFArena.py etc.) the only visible shading on these
+            # parts was a specular reflection of the blue SkyAtmosphere/SkyLight
+            # ambient - i.e. bots wearing this fallback rendered grey-blue tinted
+            # instead of plain grey. Wire an explicit neutral-grey BaseColor and
+            # high Roughness so it reads as flat grey instead of a sky mirror.
+            color_node = mel.create_material_expression(
+                fallback_mat, unreal.MaterialExpressionConstant3Vector, -300, 0)
+            color_node.constant = unreal.LinearColor(0.18, 0.18, 0.18, 1.0)
+            mel.connect_material_property(color_node, '', unreal.MaterialProperty.MP_BASE_COLOR)
+            roughness_node = mel.create_material_expression(
+                fallback_mat, unreal.MaterialExpressionConstant, -300, 200)
+            roughness_node.r = 0.9
+            mel.connect_material_property(roughness_node, '', unreal.MaterialProperty.MP_ROUGHNESS)
+            mel.recompile_material(fallback_mat)
             eal.save_loaded_asset(fallback_mat)
         return fallback_mat
     if tex_file in mat_assets:
@@ -112,9 +133,10 @@ def material_for(tex_file):
     node.texture = tex
     mel.connect_material_property(node, 'RGB', unreal.MaterialProperty.MP_BASE_COLOR)
     # See M_OA_Untextured comment above - this is shared between static meshes
-    # (weapons/pickups) and skeletal player parts, needs both flags explicit.
+    # (weapons/pickups) and skeletal player parts, needs all three flags explicit.
     mat.set_editor_property('used_with_static_mesh', True)
     mat.set_editor_property('used_with_skeletal_mesh', True)
+    mat.set_editor_property('used_with_morph_targets', True)
     mel.recompile_material(mat)
     eal.save_loaded_asset(mat)
     mat_assets[tex_file] = mat

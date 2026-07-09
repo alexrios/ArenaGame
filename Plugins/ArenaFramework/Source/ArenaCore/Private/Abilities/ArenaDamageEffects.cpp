@@ -5,6 +5,7 @@
 #include "AbilitySystemComponent.h"
 #include "Abilities/ArenaDamageExecution.h"
 #include "ArenaGameplayTags.h"
+#include "Attributes/ArenaCombatSet.h"
 #include "GameFramework/Character.h"
 #include "Movement/ArenaCharacterMovementComponent.h"
 
@@ -77,4 +78,11 @@ void UArenaCombatStatics::ApplyKnockback(AActor* Victim, const FVector& Directio
 	const float LockoutSeconds = FMath::Clamp(2.0f * Knockback, 50.0f, 200.0f) / 1000.0f;
 
 	MoveComp->AddArenaImpulse(Velocity, /*bReplaceVelocity=*/false, LockoutSeconds);
+}
+
+float UArenaCombatStatics::GetDamageOutputMultiplier(const UAbilitySystemComponent* SourceASC)
+{
+	return SourceASC
+		? SourceASC->GetNumericAttribute(UArenaCombatSet::GetDamageOutputMultiplierAttribute())
+		: 1.0f;
 }
