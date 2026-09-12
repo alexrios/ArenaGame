@@ -336,7 +336,7 @@ def import_map(map_name):
             continue
         x, y, z = e['location_ue']
         yaw = e.get('yaw_ue', 0.0)
-        start = spawn(eas, unreal.PlayerStart, unreal.Vector(x, y, z + 50.0), unreal.Rotator(0, yaw, 0),
+        start = spawn(eas, unreal.PlayerStart, unreal.Vector(x, y, z + 50.0), unreal.Rotator(pitch=0, yaw=yaw, roll=0),
                       label=f'Start_{spawned_starts}')
         if team_tag:
             start.set_editor_property('tags', [team_tag])
@@ -395,7 +395,7 @@ def import_map(map_name):
             continue
         x, y, z = e['location_ue']
         yaw = e.get('yaw_ue', 0.0)
-        dest = spawn(eas, unreal.ArenaTeleportDestination, unreal.Vector(x, y, z), unreal.Rotator(0, yaw, 0),
+        dest = spawn(eas, unreal.ArenaTeleportDestination, unreal.Vector(x, y, z), unreal.Rotator(pitch=0, yaw=yaw, roll=0),
                      label=f'TeleportDest_{targetname}')
         dest_by_targetname[targetname] = dest
 

@@ -1,6 +1,8 @@
 // ArenaFramework
 
 #include "Player/ArenaDebugHUD.h"
+#include "Player/ArenaHUDLayout.h"
+#include "Engine/Font.h"
 
 #include "Abilities/ArenaAbilitySystemComponent.h"
 #include "Attributes/ArenaHealthSet.h"
@@ -31,16 +33,21 @@ namespace
 	}
 }
 
+void AArenaDebugHUD::DrawHudLabel(const FString& Text, float X, float Y, float Size, const FLinearColor& Color, bool bCenter)
+{
+	UFont* Font = GEngine->GetMediumFont();
+	FCanvasTextItem Item(FVector2D(FMath::RoundToFloat(X), FMath::RoundToFloat(Y)), FText::FromString(Text), Font, Color);
+	Item.Scale = FVector2D(Size / FMath::Max(1.0f, float(Font->GetMaxCharHeight())));
+	Item.EnableShadow(FLinearColor::Black);
+	Item.bCentreX = bCenter;
+	Canvas->DrawItem(Item);
+}
+
 void AArenaDebugHUD::DrawTextLine(const FString& Text, float X, float Y, const FLinearColor& Color, bool bLarge, bool bCenterX)
 {
-	FCanvasTextItem Item(FVector2D(X, Y), FText::FromString(Text),
-		bLarge ? GEngine->GetLargeFont() : GEngine->GetMediumFont(), Color);
-	Item.EnableShadow(FLinearColor::Black);
-	if (bCenterX)
-	{
-		Item.bCentreX = true;
-	}
-	Canvas->DrawItem(Item);
+	// Existing score/feed rows have a fixed line pitch; keep their type inside it.
+	const float Scale = FMath::Clamp(float(Canvas->SizeY) / 720.0f, 0.8f, 1.1f);
+	DrawHudLabel(Text, X, Y, (bLarge ? 20.0f : 16.0f) * Scale, Color, bCenterX);
 }
 
 UTexture2D* AArenaDebugHUD::GetCachedTexture(const FString& AssetPath)
@@ -86,46 +93,35 @@ void AArenaDebugHUD::DrawWeaponBar(const APawn* Pawn)
 {
 	const AArenaCharacter* Character = Cast<AArenaCharacter>(Pawn);
 	const UArenaWeaponComponent* WeaponComp = Character ? Character->GetWeaponComponent() : nullptr;
-	if (!WeaponComp)
-	{
-		return;
-	}
+	if (!WeaponComp) return;
+	const UArenaGameUserSettings* Settings = UArenaGameUserSettings::Get();
+	const auto& Weapons = WeaponComp->GetWeapons();
+	const FArenaHUDLayout Layout = FArenaHUDLayout::Make(FVector2D(Canvas->SizeX, Canvas->SizeY),
+		Settings ? Settings->HudScale : 1.0f, Weapons.Num());
+	const float S = Layout.Scale;
+	DrawRect(FLinearColor(0.012f, 0.02f, 0.035f, 0.94f), Layout.Inventory.Min.X, Layout.Inventory.Min.Y,
+		Layout.Inventory.GetSize().X, Layout.Inventory.GetSize().Y);
 	const AArenaPlayerState* ArenaPS = Pawn->GetPlayerState<AArenaPlayerState>();
 	const UAbilitySystemComponent* ASC = ArenaPS ? ArenaPS->GetArenaAbilitySystemComponent() : nullptr;
-	const UArenaWeaponDefinition* Current = WeaponComp->GetCurrentWeapon();
-
-	const TArray<TSubclassOf<UArenaWeaponDefinition>>& Weapons = WeaponComp->GetWeapons();
-	const float IconSize = 36.0f;
-	const float Spacing = 44.0f;
-	const float TotalWidth = Weapons.Num() * Spacing;
-	float X = Canvas->SizeX - 40.0f - TotalWidth;
-	const float Y = Canvas->SizeY - 150.0f;
-
-	UTexture2D* SelectTex = GetCachedTexture(TEXT("/Game/Arena/OA/UI/HUD/T_Select.T_Select"));
-
+	float X = Layout.Inventory.Min.X + 8 * S;
+	const float Y = Layout.Inventory.Min.Y + 6 * S;
 	for (const TSubclassOf<UArenaWeaponDefinition>& WeaponClass : Weapons)
 	{
 		const UArenaWeaponDefinition* Weapon = WeaponClass ? WeaponClass->GetDefaultObject<UArenaWeaponDefinition>() : nullptr;
-		if (!Weapon)
+		if (Weapon)
 		{
-			X += Spacing;
-			continue;
+			const float Ammo = Weapon->AmmoAttribute.IsValid() && ASC ? ASC->GetNumericAttribute(Weapon->AmmoAttribute) : -1;
+			if (Weapon == WeaponComp->GetCurrentWeapon())
+			{
+				DrawRect(FLinearColor(0.04f, 0.24f, 0.36f, 1), X, Y, 44 * S, 56 * S);
+				DrawRect(FLinearColor(0.1f, 0.8f, 1, 1), X, Y + 54 * S, 44 * S, 2 * S);
+			}
+			DrawIcon(GetCachedTexture(Weapon->Icon.ToString()), X + 4 * S, Y, 36 * S,
+				Ammo == 0 ? FLinearColor(0.35f, 0.35f, 0.35f, 1) : FLinearColor::White);
+			DrawHudLabel(Ammo >= 0 ? FString::Printf(TEXT("%.0f"), Ammo) : TEXT("--"), X + 22 * S, Y + 36 * S,
+				18 * S, Ammo == 0 ? FLinearColor(1, 0.5f, 0.2f) : FLinearColor::White, true);
 		}
-		if (Weapon == Current && SelectTex)
-		{
-			DrawIcon(SelectTex, X - 4.0f, Y - 4.0f, IconSize + 8.0f);
-		}
-		if (UTexture2D* Icon = GetCachedTexture(Weapon->Icon.ToString()))
-		{
-			DrawIcon(Icon, X, Y, IconSize);
-		}
-		if (Weapon->AmmoAttribute.IsValid() && ASC)
-		{
-			const float Ammo = ASC->GetNumericAttribute(Weapon->AmmoAttribute);
-			DrawTextLine(FString::Printf(TEXT("%.0f"), Ammo), X + IconSize * 0.5f, Y + IconSize + 2.0f,
-				FLinearColor::White, false, true);
-		}
-		X += Spacing;
+		X += 48 * S;
 	}
 }
 
@@ -178,60 +174,49 @@ void AArenaDebugHUD::DrawHUD()
 
 void AArenaDebugHUD::DrawStatusCluster(const APawn* Pawn)
 {
-	const FVector Velocity = Pawn->GetVelocity();
-	const float LateralSpeed = Velocity.Size2D();
-	DrawTextLine(FString::Printf(TEXT("%4.0f uu/s   %4.0f ups   vz %+5.0f"),
-		LateralSpeed, LateralSpeed / 3.125f, Velocity.Z),
-		Canvas->SizeX * 0.5f, Canvas->SizeY - 60.0f, FLinearColor::Green, false, true);
-
 	DrawCrosshair();
 	DrawWeaponBar(Pawn);
-
-	// Hitmarker: four diagonal ticks for 0.2s after a confirmed hit.
+	const AArenaCharacter* Character = Cast<AArenaCharacter>(Pawn);
+	const UArenaWeaponComponent* Weapons = Character ? Character->GetWeaponComponent() : nullptr;
+	const UArenaWeaponDefinition* Weapon = Weapons ? Weapons->GetCurrentWeapon() : nullptr;
+	const UArenaGameUserSettings* Settings = UArenaGameUserSettings::Get();
+	const FArenaHUDLayout Layout = FArenaHUDLayout::Make(FVector2D(Canvas->SizeX, Canvas->SizeY),
+		Settings ? Settings->HudScale : 1.0f, Weapons ? Weapons->GetWeapons().Num() : 0);
+	const float S = Layout.Scale;
+	if (Settings && Settings->bShowMovementMetrics)
+	{
+		const FVector Velocity = Pawn->GetVelocity();
+		DrawHudLabel(FString::Printf(TEXT("%.0f ups   vertical %+.0f"), Velocity.Size2D() / 3.125f, Velocity.Z / 3.125f),
+			Layout.Inventory.Min.X, Layout.Inventory.Min.Y - 26 * S, 18 * S, FLinearColor(0.7f, 0.9f, 1));
+	}
 	if (GetWorld()->GetTimeSeconds() - LastHitConfirmTime < 0.2f)
 	{
 		const float CX = Canvas->SizeX * 0.5f, CY = Canvas->SizeY * 0.5f;
-		for (const FVector2D& Dir : { FVector2D(1, 1), FVector2D(-1, 1), FVector2D(1, -1), FVector2D(-1, -1) })
-		{
+		for (const FVector2D& Dir : {FVector2D(1, 1), FVector2D(-1, 1), FVector2D(1, -1), FVector2D(-1, -1)})
 			Draw2DLine(CX + Dir.X * 8, CY + Dir.Y * 8, CX + Dir.X * 16, CY + Dir.Y * 16, FColor::Red);
-		}
 	}
-
 	const AArenaPlayerState* ArenaPS = Pawn->GetPlayerState<AArenaPlayerState>();
 	const UAbilitySystemComponent* ASC = ArenaPS ? ArenaPS->GetArenaAbilitySystemComponent() : nullptr;
-	if (!ASC)
-	{
-		return;
-	}
-
+	if (!ASC) return;
 	const float Health = ASC->GetNumericAttribute(UArenaHealthSet::GetHealthAttribute());
 	const float Armor = ASC->GetNumericAttribute(UArenaHealthSet::GetArmorAttribute());
-	const FLinearColor HealthColor =
-		Health < 25.0f ? FLinearColor::Red :
-		Health < 50.0f ? FLinearColor::Yellow : FLinearColor::White;
-
-	if (UTexture2D* HealthIcon = GetCachedTexture(TEXT("/Game/Arena/OA/UI/Icons/T_Icon_H_Medium.T_Icon_H_Medium")))
+	const float Ammo = Weapon && Weapon->AmmoAttribute.IsValid() ? ASC->GetNumericAttribute(Weapon->AmmoAttribute) : -1;
+	const FLinearColor HealthColor = Health < 25 ? FLinearColor(1, 0.2f, 0.12f) : Health < 50 ? FLinearColor::Yellow : FLinearColor::White;
+	DrawRect(FLinearColor(0.012f, 0.02f, 0.035f, 0.94f), Layout.Status.Min.X, Layout.Status.Min.Y,
+		Layout.Status.GetSize().X, Layout.Status.GetSize().Y);
+	const float X = Layout.Status.Min.X, Y = Layout.Status.Min.Y;
+	const FString Labels[] = {TEXT("HEALTH"), TEXT("ARMOR"), Weapon ? Weapon->DisplayName.ToString() : TEXT("AMMO")};
+	const FString Values[] = {FString::Printf(TEXT("%.0f"), Health), FString::Printf(TEXT("%.0f"), Armor),
+		Ammo >= 0 ? FString::Printf(TEXT("%.0f"), Ammo) : TEXT("--")};
+	UTexture2D* Icons[] = {GetCachedTexture(TEXT("/Game/Arena/OA/UI/Icons/T_Icon_H_Medium.T_Icon_H_Medium")),
+		GetCachedTexture(TEXT("/Game/Arena/OA/UI/Icons/T_Icon_AR_Yellow.T_Icon_AR_Yellow")),
+		Weapon ? GetCachedTexture(Weapon->Icon.ToString()) : nullptr};
+	for (int32 i = 0; i < 3; ++i)
 	{
-		DrawIcon(HealthIcon, Canvas->SizeX * 0.5f - 230.0f, Canvas->SizeY - 104.0f, 28.0f, HealthColor);
-	}
-	if (UTexture2D* ArmorIcon = GetCachedTexture(TEXT("/Game/Arena/OA/UI/Icons/T_Icon_AR_Yellow.T_Icon_AR_Yellow")))
-	{
-		DrawIcon(ArmorIcon, Canvas->SizeX * 0.5f - 40.0f, Canvas->SizeY - 104.0f, 28.0f);
-	}
-	DrawTextLine(FString::Printf(TEXT("HP %3.0f   AP %3.0f"), Health, Armor),
-		Canvas->SizeX * 0.5f - 200.0f, Canvas->SizeY - 100.0f, HealthColor, true);
-
-	if (const AArenaCharacter* Character = Cast<AArenaCharacter>(Pawn))
-	{
-		if (const UArenaWeaponDefinition* Weapon = Character->GetWeaponComponent()->GetCurrentWeapon())
-		{
-			const float Ammo = Weapon->AmmoAttribute.IsValid()
-				? ASC->GetNumericAttribute(Weapon->AmmoAttribute) : -1.0f;
-			DrawTextLine(Ammo >= 0.0f
-				? FString::Printf(TEXT("%s  %3.0f"), *Weapon->DisplayName.ToString(), Ammo)
-				: Weapon->DisplayName.ToString(),
-				Canvas->SizeX * 0.5f + 60.0f, Canvas->SizeY - 100.0f, FLinearColor::White, true);
-		}
+		const float CellX = X + (12 + i * 166) * S;
+		DrawHudLabel(Labels[i], CellX, Y + 8 * S, 14 * S, FLinearColor(0.8f, 0.87f, 0.95f));
+		DrawIcon(Icons[i], CellX, Y + 34 * S, 28 * S);
+		DrawHudLabel(Values[i], CellX + 40 * S, Y + 28 * S, 32 * S, i == 0 ? HealthColor : FLinearColor::White);
 	}
 }
 

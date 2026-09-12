@@ -270,14 +270,19 @@ SKIN_VARIANTS = ['default', 'red', 'blue']
 
 
 def load_shader_scripts():
-    """Parse scripts/*.shader -> {shader_name: first diffuse-ish map path}."""
+    """Parse scripts/*.shader -> {shader_name: {'map': first diffuse-ish map
+    path, 'masked': any-stage alphaFunc (Q3 alpha-test cutout), 'two_sided':
+    shader-level cull disable/none/twosided}}."""
     table = {}
     sdir = os.path.join(ASSETS, 'scripts')
     for fn in sorted(os.listdir(sdir)):
         if not fn.endswith('.shader'):
             continue
         name, depth, maps = None, 0, []
-        for raw in open(os.path.join(sdir, fn), errors='ignore'):
+        masked, two_sided = False, False
+        with open(os.path.join(sdir, fn), errors='ignore') as source:
+            lines = source.readlines()
+        for raw in lines:
             line = raw.split('//')[0].strip()
             if not line:
                 continue
@@ -291,17 +296,26 @@ def load_shader_scripts():
                         pick = next((m for m in maps if m.startswith('models/')), None)
                         pick = pick or next((m for m in maps
                                              if not m.startswith(('gfx/', 'textures/sfx'))), maps[0])
-                        table[name] = pick
+                        table[name] = {'map': pick, 'masked': masked, 'two_sided': two_sided}
                     name, maps = None, []
+                    masked, two_sided = False, False
             elif depth == 0:
                 name = line.lower()
             else:
                 toks = line.split()
-                if toks and toks[0].lower() in ('map', 'clampmap') and toks[1] != '$lightmap':
+                if len(toks) > 2 and toks[0].lower() == 'animmap':
+                    maps.append(toks[2].replace('\\', '/'))
+                elif len(toks) > 1 and toks[0].lower() in ('map', 'clampmap') and toks[1] != '$lightmap':
                     maps.append(toks[1].replace('\\', '/'))
+                elif toks and toks[0].lower() == 'alphafunc':
+                    masked = True
+                elif (depth == 1 and len(toks) >= 2 and toks[0].lower() == 'cull'
+                      and toks[1].lower() in ('disable', 'none', 'twosided')):
+                    two_sided = True
     return table
 
 SHADER_TABLE = None
+STATIC_SHADER_TABLE = None
 
 def find_file(base):
     base = base.replace('\\', '/').rsplit('.', 1)[0]
@@ -318,9 +332,10 @@ def find_texture(shader, md3_rel):
     hit = find_file(shader)
     if hit:
         return hit
-    scripted = SHADER_TABLE.get(shader.replace('\\', '/').lower())
+    # table keys are extensionless shader names; refs often carry .tga
+    scripted = SHADER_TABLE.get(shader.replace('\\', '/').rsplit('.', 1)[0].lower())
     if scripted:
-        hit = find_file(scripted)
+        hit = find_file(scripted['map'])
         if hit:
             return hit
     # last resort: largest image in the model's own directory
@@ -363,8 +378,17 @@ def stage_mesh_entry(rel, name, folder, copied_tex):
     entry = {'name': name, 'folder': folder, 'obj': os.path.abspath(obj_path), 'surfaces': []}
     for s in surfs:
         tex_rel = find_texture(s['shaders'][0], rel) if s['shaders'] else None
+        shader_ref = s['shaders'][0] if s['shaders'] else ''
+        flags = (SHADER_TABLE or {}).get(shader_ref.lower().rsplit('.', 1)[0], {})
+        from q3shader import load_shader_scripts as load_render_shaders, classify_shader_stages
+        global STATIC_SHADER_TABLE
+        if STATIC_SHADER_TABLE is None:
+            STATIC_SHADER_TABLE = load_render_shaders(ASSETS)
+        shader = STATIC_SHADER_TABLE.get(shader_ref.lower())
+        blend = classify_shader_stages(shader)
         entry['surfaces'].append({'name': s['name'],
                                   'shader': s['shaders'][0] if s['shaders'] else '',
+                                  'blend': blend, 'two_sided': flags.get('two_sided', False),
                                   'texture': stage_texture(tex_rel, copied_tex)})
     print(f'{name}: {len(surfs)} surfaces, '
           f'tex={[os.path.basename(x["texture"]) if x["texture"] else None for x in entry["surfaces"]]}')
@@ -511,8 +535,27 @@ def stage_music(manifest):
     print(f'Staged {len(manifest["music"])} music tracks (attempt - OGG import gated at import time)')
 
 
+def skin_ref_entry(shader_ref, main_rel, copied_tex):
+    """A .skin/MD3 shader ref -> {'texture': staged path or None, 'masked':
+    bool, 'two_sided': bool}. A .skin entry names a Q3 *shader* first, a plain
+    image file second: 'models/players/hnt/hair.tga' has no such file anywhere
+    - the real engine strips the extension and finds the scripted shader
+    models/players/hnt/hair (which maps skin.tga behind an alphaFunc cutout).
+    Flags come from the scripted shader even when the plain image file exists
+    (hnt/clothes.tga is a real file AND an alpha-tested shader - rendering it
+    opaque smears the whole torso, the original angelyss bot-skin bug)."""
+    global SHADER_TABLE
+    if SHADER_TABLE is None:
+        SHADER_TABLE = load_shader_scripts()
+    scripted = SHADER_TABLE.get(shader_ref.replace('\\', '/').rsplit('.', 1)[0].lower())
+    tex_rel = find_texture(shader_ref, main_rel)
+    return {'texture': stage_texture(tex_rel, copied_tex),
+            'masked': bool(scripted and scripted['masked']),
+            'two_sided': bool(scripted and scripted['two_sided'])}
+
+
 def skin_surface_map(model_dir, part, variant, main_rel, copied_tex):
-    """surfaceName -> staged texture path for one model part + skin variant.
+    """surfaceName -> skin_ref_entry dict for one model part + skin variant.
     Explicit <part>_<variant>.skin if present; else (only ever 'default')
     fall back to the MD3's own embedded shader per surface, same resolution
     regular pickup meshes use."""
@@ -520,15 +563,14 @@ def skin_surface_map(model_dir, part, variant, main_rel, copied_tex):
     result = {}
     if os.path.isfile(skin_path):
         for surf_name, tex_ref in parse_skin(skin_path).items():
-            tex_rel = find_file(tex_ref) or tex_ref
-            if os.path.isfile(os.path.join(ASSETS, tex_rel)):
-                result[surf_name] = stage_texture(tex_rel, copied_tex)
+            result[surf_name] = skin_ref_entry(tex_ref, main_rel, copied_tex)
         return result
     # default fallback: embedded MD3 shader per surface (find_texture, same as MODELS)
     full = read_md3_full(os.path.join(ASSETS, main_rel))
     for s in full['surfaces']:
-        tex_rel = find_texture(s['shaders'][0], main_rel) if s['shaders'] else None
-        result[s['name']] = stage_texture(tex_rel, copied_tex)
+        result[s['name']] = (skin_ref_entry(s['shaders'][0], main_rel, copied_tex)
+                             if s['shaders'] else
+                             {'texture': None, 'masked': False, 'two_sided': False})
     return result
 
 

@@ -197,6 +197,9 @@ def main():
                    'CreateCTFArena.py', 'CreateSargeViewer.py'):
         run_editor(os.path.join(HERE, script), script)
 
+    run_editor(os.path.join(HERE, 'RepairVisualPresentation.py'), 'Visual presentation',
+               required_markers=['PRESENTATION_PASS'])
+
     print('[regen] === smoke matrix (ffa/tdm/duel/ctf) ===')
     run_match('DM_Crossfire?game=ffa?fraglimit=10?warmup=0?bots=3', 'smoke: FFA', 'MATCH OVER')
     run_match('DM_Crossfire?game=tdm?fraglimit=10?warmup=0?bots=4', 'smoke: TDM', 'MATCH OVER')

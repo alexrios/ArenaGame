@@ -21,6 +21,9 @@ class ARENAUI_API UArenaMainMenuWidget : public UArenaPanelWidget
 {
 	GENERATED_BODY()
 
+public:
+	UArenaMainMenuWidget(const FObjectInitializer& ObjectInitializer = FObjectInitializer::Get());
+
 protected:
 	virtual void BuildPanel(UVerticalBox* Column) override;
 

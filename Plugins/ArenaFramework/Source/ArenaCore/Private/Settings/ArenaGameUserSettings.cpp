@@ -14,4 +14,6 @@ void UArenaGameUserSettings::SetToDefaults()
 	Super::SetToDefaults();
 	FieldOfView = DefaultFieldOfView;
 	MouseSensitivity = DefaultMouseSensitivity;
+	HudScale = 1.0f;
+	bShowMovementMetrics = false;
 }

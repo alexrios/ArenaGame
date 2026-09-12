@@ -38,6 +38,21 @@ TARGET_ARRAY_BUFFER = 34962
 TARGET_ELEMENT_ARRAY_BUFFER = 34963
 
 
+def required_morph_names(path, threshold_uu=0.001):
+    """Frames with positional changes UE must retain (zero deltas may be culled)."""
+    with open(path, encoding='utf-8') as stream:
+        gltf = json.load(stream)
+    mesh = gltf['meshes'][0]
+    names = mesh.get('extras', {}).get('targetNames', [])
+    required = set()
+    for primitive in mesh['primitives']:
+        for name, target in zip(names, primitive.get('targets', [])):
+            accessor = gltf['accessors'][target['POSITION']]
+            if any(abs(c) * 100 > threshold_uu for c in accessor['min'] + accessor['max']):
+                required.add(name)
+    return required
+
+
 # glTF's spec unit is meters; UE's Interchange glTF importer always treats
 # incoming positions as meters and multiplies by 100 to land in UE's
 # centimeter-equivalent "uu" convention. QU_TO_UU already converts quake
@@ -139,7 +154,10 @@ def write_gltf(md3, out_path):
         uv_acc = b.add_vec2f(uvs, TARGET_ARRAY_BUFFER)
         joints_acc = b.add_vec4us([(0, 0, 0, 0)] * n_verts, TARGET_ARRAY_BUFFER)
         weights_acc = b.add_vec4f([(1.0, 0.0, 0.0, 0.0)] * n_verts, TARGET_ARRAY_BUFFER)
-        idx_acc = b.add_indices(surf['tris'])
+        # MD3 triangles are clockwise; glTF requires counterclockwise faces.
+        # Our axis conversion is a rotation (determinant +1), so it does not
+        # change winding. Without this swap UE culls the outside of the body.
+        idx_acc = b.add_indices([(a, c, b) for a, b, c in surf['tris']])
 
         targets = []
         target_names = []
@@ -150,22 +168,14 @@ def write_gltf(md3, out_path):
                     for fp, bp in zip(frame_pos, base_pos)]
             dnrm = [(fn[0] - bn[0], fn[1] - bn[1], fn[2] - bn[2])
                     for fn, bn in zip(frame_nrm, base_nrm)]
-            if dpos and all(c == 0.0 for v in dpos for c in v):
-                # Interchange's glTF import silently DROPS morph targets whose
-                # delta is exactly zero (verified: Q3 "hold" animation frames
-                # that repeat frame 0 exactly) - breaks the frame-index ==
-                # morph-target-index invariant the C++ sequencer depends on.
-                # A 1e-4 uu nudge wasn't enough (still dropped - UE's point-
-                # equality tolerance is apparently >= that); 0.05 uu (still
-                # far below visible on a player-scale mesh) reliably survives
-                # import (verified: beret upper, 40/171 exactly-zero frames,
-                # all 171 retained after this nudge).
-                x, y, z = dpos[0]
-                dpos[0] = (x + 0.05, y, z)
+            # Leave repeated poses exact. UE may omit an all-zero target;
+            # the runtime resolves frame names, so omission means base pose
+            # and cannot shift subsequent frames. Nudging here used meters,
+            # introducing a visible 5 cm spike into otherwise static frames.
             dpos_acc = b.add_vec3f(dpos, with_bounds=True)
             dnrm_acc = b.add_vec3f(dnrm)
             targets.append({'POSITION': dpos_acc, 'NORMAL': dnrm_acc})
-            target_names.append(md3['frame_names'][f] or f'frame{f}')
+            target_names.append(f'frame_{f:04d}')
 
         # A distinct (dummy) glTF material per surface, named after the MD3
         # surface - without this, Interchange sees every primitive as using
@@ -195,6 +205,9 @@ def write_gltf(md3, out_path):
     mesh = {'name': md3['name'] or 'md3_part', 'primitives': primitives}
     if num_frames > 1:
         mesh['weights'] = [0.0] * (num_frames - 1)
+        # Interchange and Blender read names on the mesh, not the primitive.
+        # MD3 labels can repeat; absolute frame numbers are unambiguous.
+        mesh['extras'] = {'targetNames': [f'frame_{f:04d}' for f in range(1, num_frames)]}
 
     # Trivial 1-joint skin: identity inverse-bind matrix, joint node never moves.
     identity16 = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]

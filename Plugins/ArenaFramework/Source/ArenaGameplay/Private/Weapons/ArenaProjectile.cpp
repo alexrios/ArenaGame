@@ -1,6 +1,8 @@
 // ArenaFramework
 
 #include "Weapons/ArenaProjectile.h"
+#include "Weapons/ArenaCombatEffect.h"
+#include "Materials/MaterialInstanceDynamic.h"
 
 #include "AbilitySystemGlobals.h"
 #include "Abilities/ArenaDamageEffects.h"
@@ -70,11 +72,13 @@ void AArenaProjectile::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME_CONDITION(AArenaProjectile, VisualMesh, COND_InitialOnly);
+	DOREPLIFETIME_CONDITION(AArenaProjectile, VisualWeaponSlot, COND_InitialOnly);
 	DOREPLIFETIME_CONDITION(AArenaProjectile, ExplosionSound, COND_InitialOnly);
 }
 
-void AArenaProjectile::InitVisuals(const TSoftObjectPtr<UStaticMesh>& InMesh, const TSoftObjectPtr<USoundBase>& InExplosionSound)
+void AArenaProjectile::InitVisuals(const TSoftObjectPtr<UStaticMesh>& InMesh, const TSoftObjectPtr<USoundBase>& InExplosionSound, int32 WeaponSlot)
 {
+	VisualWeaponSlot = static_cast<uint8>(WeaponSlot);
 	VisualMesh = InMesh;
 	ExplosionSound = InExplosionSound;
 	OnRep_VisualMesh();
@@ -82,6 +86,19 @@ void AArenaProjectile::InitVisuals(const TSoftObjectPtr<UStaticMesh>& InMesh, co
 
 void AArenaProjectile::OnRep_VisualMesh()
 {
+	if (GetNetMode() == NM_DedicatedServer) return;
+	if (VisualWeaponSlot == 8)
+	{
+		// Plasma is an energy orb; OpenArena supplies no MD3 projectile for it.
+		MeshComponent->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere")));
+		MeshComponent->SetRelativeScale3D(FVector(0.14f));
+		if (UMaterialInterface* Material = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Arena/Materials/M_CombatFX.M_CombatFX")))
+		{
+			UMaterialInstanceDynamic* Dynamic = MeshComponent->CreateDynamicMaterialInstance(0, Material);
+			Dynamic->SetVectorParameterValue(TEXT("Color"), AArenaCombatEffect::WeaponColor(8));
+		}
+		return;
+	}
 	if (!VisualMesh.IsNull())
 	{
 		MeshComponent->SetStaticMesh(VisualMesh.LoadSynchronous());
@@ -192,13 +209,14 @@ void AArenaProjectile::Explode(AActor* DirectHitActor, const FVector& Location)
 		}
 	}
 
-	MulticastExplodeFX(Location);
+	MulticastExplodeFX(Location, VisualWeaponSlot);
 	Destroy();
 }
 
-void AArenaProjectile::MulticastExplodeFX_Implementation(FVector Location)
+void AArenaProjectile::MulticastExplodeFX_Implementation(FVector Location, uint8 WeaponSlot)
 {
-	// Sound-only feedback until the GameplayCue/Niagara pass.
+	AArenaCombatEffect::SpawnBurst(this, Location, AArenaCombatEffect::WeaponColor(WeaponSlot),
+		WeaponSlot == 8 ? 24.0f : 100.0f, WeaponSlot == 8 ? 0.22f : 0.45f);
 	if (USoundBase* Sound = ExplosionSound.LoadSynchronous())
 	{
 		UGameplayStatics::PlaySoundAtLocation(this, Sound, Location);

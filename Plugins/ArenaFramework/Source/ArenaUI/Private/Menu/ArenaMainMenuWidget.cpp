@@ -16,6 +16,24 @@
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "AssetRegistry/IAssetRegistry.h"
 
+namespace
+{
+void StyleMenuInput(UEditableTextBox* Input)
+{
+	FEditableTextBoxStyle Style = Input->GetWidgetStyle();
+	Style.TextStyle.Font.Size = 18;
+	Style.ForegroundColor = FSlateColor(FLinearColor::Black);
+	Style.FocusedForegroundColor = FSlateColor(FLinearColor::Black);
+	Input->SetWidgetStyle(Style);
+}
+}
+
+UArenaMainMenuWidget::UArenaMainMenuWidget(const FObjectInitializer& ObjectInitializer)
+	: Super(ObjectInitializer)
+{
+	bFramePanel = true;
+}
+
 void UArenaMainMenuWidget::BuildPanel(UVerticalBox* Column)
 {
 	Switcher = WidgetTree->ConstructWidget<UWidgetSwitcher>();
@@ -40,6 +58,7 @@ void UArenaMainMenuWidget::BuildMainPage(UVerticalBox* Page)
 
 	UHorizontalBox* JoinRow = WidgetTree->ConstructWidget<UHorizontalBox>();
 	IpBox = WidgetTree->ConstructWidget<UEditableTextBox>();
+	StyleMenuInput(IpBox);
 	IpBox->SetHintText(FText::FromString(TEXT("127.0.0.1")));
 	UHorizontalBoxSlot* IpSlot = JoinRow->AddChildToHorizontalBox(IpBox);
 	IpSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
@@ -49,6 +68,9 @@ void UArenaMainMenuWidget::BuildMainPage(UVerticalBox* Page)
 	UTextBlock* JoinText = WidgetTree->ConstructWidget<UTextBlock>();
 	JoinText->SetText(FText::FromString(TEXT("Join IP")));
 	JoinText->SetColorAndOpacity(FSlateColor(FLinearColor::Black));
+	FSlateFontInfo JoinFont = JoinText->GetFont();
+	JoinFont.Size = 16;
+	JoinText->SetFont(JoinFont);
 	JoinButton->AddChild(JoinText);
 	FScriptDelegate JoinDelegate;
 	JoinDelegate.BindUFunction(this, GET_FUNCTION_NAME_CHECKED(UArenaMainMenuWidget, OnJoin));
@@ -88,9 +110,13 @@ void UArenaMainMenuWidget::MakeRow(UVerticalBox* Parent, const FString& Label, U
 
 	UTextBlock* Text = WidgetTree->ConstructWidget<UTextBlock>();
 	Text->SetText(FText::FromString(Label));
+	FSlateFontInfo LabelFont = Text->GetFont();
+	LabelFont.Size = 18;
+	Text->SetFont(LabelFont);
 	UHorizontalBoxSlot* LabelSlot = Row->AddChildToHorizontalBox(Text);
 	LabelSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
 	LabelSlot->SetVerticalAlignment(VAlign_Center);
+	LabelSlot->SetPadding(FMargin(0, 0, 12, 0));
 
 	UHorizontalBoxSlot* ControlSlot = Row->AddChildToHorizontalBox(Control);
 	ControlSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
@@ -148,14 +174,17 @@ void UArenaMainMenuWidget::BuildCreatePage(UVerticalBox* Page)
 	MakeRow(Page, TEXT("Bot skill"), SkillCombo);
 
 	ScoreLimitBox = WidgetTree->ConstructWidget<UEditableTextBox>();
+	StyleMenuInput(ScoreLimitBox);
 	ScoreLimitBox->SetText(FText::FromString(TEXT("20")));
 	MakeRow(Page, TEXT("Score limit"), ScoreLimitBox);
 
 	TimeLimitBox = WidgetTree->ConstructWidget<UEditableTextBox>();
+	StyleMenuInput(TimeLimitBox);
 	TimeLimitBox->SetText(FText::FromString(TEXT("0")));
 	MakeRow(Page, TEXT("Time limit (min)"), TimeLimitBox);
 
 	WarmupBox = WidgetTree->ConstructWidget<UEditableTextBox>();
+	StyleMenuInput(WarmupBox);
 	WarmupBox->SetText(FText::FromString(TEXT("20")));
 	MakeRow(Page, TEXT("Warmup (sec)"), WarmupBox);
 

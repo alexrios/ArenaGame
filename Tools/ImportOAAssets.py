@@ -7,7 +7,10 @@ Reads Saved/OpenArena/staging/manifest.json. Idempotent (replaces existing).
 Creates: T_* textures, M_* materials (one per texture, BaseColor hookup),
 SM_* static meshes (materials assigned per surface), S_* sound waves.
 """
-import json, os, unreal
+import json, os, sys, unreal
+
+sys.path.insert(0, os.path.join(unreal.Paths.project_dir(), 'Tools'))
+from md3_to_gltf import required_morph_names
 
 STAGING = r'X:\ue5-projects\ArenaGame\Saved\OpenArena\staging'
 ROOT = '/Game/Arena/OA'
@@ -62,13 +65,31 @@ for m in manifest['meshes']:
 for p in manifest.get('players', []):
     for variant_skins in p['skins'].values():
         for part_map in variant_skins.values():
-            for tex_file in part_map.values():
-                if tex_file:
-                    tex_files.add(tex_file)
+            # entries are {'texture': path|None, 'masked': bool, 'two_sided': bool}
+            for entry in part_map.values():
+                if entry['texture']:
+                    tex_files.add(entry['texture'])
+# textures whose alpha drives an OpacityMask cutout (player skin manifest
+# 'masked' flag): mip-averaged alpha erodes cutouts at distance, so preserve
+# alpha coverage. Set at import time, BEFORE any material/mesh references the
+# texture - mutating texture build settings mid-import while skeletal meshes
+# async-build against it crashes the editor (verified: deterministic AV at
+# SK_Neko_Lower 'Waiting for skinned assets').
+masked_tex_files = set()
+for p in manifest.get('players', []):
+    for variant_skins in p['skins'].values():
+        for part_map in variant_skins.values():
+            for entry in part_map.values():
+                if entry['texture'] and entry['masked']:
+                    masked_tex_files.add(entry['texture'])
 for tf in sorted(tex_files):
     name = 'T_' + os.path.splitext(os.path.basename(tf))[0]
     tex = import_file(tf, f'{ROOT}/Textures', name)
     if tex:
+        if tf in masked_tex_files:
+            tex.set_editor_property('do_scale_mips_for_alpha_coverage', True)
+            tex.set_editor_property('alpha_coverage_thresholds', unreal.Vector4(0.0, 0.0, 0.0, 0.75))
+            eal.save_loaded_asset(tex)
         tex_assets[tf] = tex
         unreal.log(f'[OA] texture {name}')
     else:
@@ -97,7 +118,6 @@ def material_for(tex_file):
             # animation), which is its own separate shader permutation flag -
             # missing it renders body parts flat grey in PIE (editor still looks
             # fine, same on-demand-compile trap).
-            fallback_mat.set_editor_property('used_with_static_mesh', True)
             fallback_mat.set_editor_property('used_with_skeletal_mesh', True)
             fallback_mat.set_editor_property('used_with_morph_targets', True)
             # An unconnected BaseColor defaults to black, so with no baked GI
@@ -132,14 +152,64 @@ def material_for(tex_file):
     node = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSample, -300, 0)
     node.texture = tex
     mel.connect_material_property(node, 'RGB', unreal.MaterialProperty.MP_BASE_COLOR)
+    roughness_node = mel.create_material_expression(
+        mat, unreal.MaterialExpressionConstant, -300, 200)
+    roughness_node.r = 0.95  # Q3 models/pickups are diffuse-only; 0.5 default = wet plastic
+    mel.connect_material_property(roughness_node, '', unreal.MaterialProperty.MP_ROUGHNESS)
     # See M_OA_Untextured comment above - this is shared between static meshes
     # (weapons/pickups) and skeletal player parts, needs all three flags explicit.
-    mat.set_editor_property('used_with_static_mesh', True)
     mat.set_editor_property('used_with_skeletal_mesh', True)
     mat.set_editor_property('used_with_morph_targets', True)
     mel.recompile_material(mat)
     eal.save_loaded_asset(mat)
     mat_assets[tex_file] = mat
+    return mat
+
+
+masked_mat_assets = {}
+def masked_material_for(tex_file, two_sided, masked=True):
+    """Material for Q3 shader-flagged surfaces. masked=True (alphaFunc in the
+    shader) -> BLEND_Masked with texture A -> OpacityMask; masked=False with
+    two_sided (cull disable but no alpha test, e.g. kyonshi dress) -> stays
+    OPAQUE - wiring OpacityMask anyway punches out stray low-alpha texels and
+    mip-averaged alpha erodes the surface at distance ('translucent bots').
+    Without the mask on truly alpha-tested overlays they render their
+    transparent texels opaque - the angelyss smeared-torso bug."""
+    if tex_file is None or tex_file not in tex_assets:
+        return material_for(tex_file)
+    key = (tex_file, two_sided, masked)
+    if key in masked_mat_assets:
+        return masked_mat_assets[key]
+    tex = tex_assets[tex_file]
+    name = 'M_' + os.path.splitext(os.path.basename(tex_file))[0]
+    name += '_Masked' if masked else '_Opaque'
+    if two_sided:
+        name += '2S'
+    p = f'{ROOT}/Materials/{name}'
+    if eal.does_asset_exist(p):
+        eal.delete_asset(p)
+    mat = tools.create_asset(name, f'{ROOT}/Materials',
+                             unreal.Material, unreal.MaterialFactoryNew())
+    mat.set_editor_property('two_sided', two_sided)
+    node = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSample, -300, 0)
+    node.texture = tex
+    mel.connect_material_property(node, 'RGB', unreal.MaterialProperty.MP_BASE_COLOR)
+    if masked:
+        mat.set_editor_property('blend_mode', unreal.BlendMode.BLEND_MASKED)
+        # Q3 alphaFunc GE128 = pass at alpha >= 0.5; UE's default
+        # OpacityMaskClipValue is 0.3333 - match the Q3 silhouette.
+        mel.connect_material_property(node, 'A', unreal.MaterialProperty.MP_OPACITY_MASK)
+        mat.set_editor_property('opacity_mask_clip_value', 0.5)
+    roughness_node = mel.create_material_expression(
+        mat, unreal.MaterialExpressionConstant, -300, 200)
+    roughness_node.r = 0.95  # Q3 models are diffuse-only; default 0.5 reads as wet plastic
+    mel.connect_material_property(roughness_node, '', unreal.MaterialProperty.MP_ROUGHNESS)
+    # See M_OA_Untextured comment above - shared static/skeletal/morph usage.
+    mat.set_editor_property('used_with_skeletal_mesh', True)
+    mat.set_editor_property('used_with_morph_targets', True)
+    mel.recompile_material(mat)
+    eal.save_loaded_asset(mat)
+    masked_mat_assets[key] = mat
     return mat
 
 
@@ -162,7 +232,6 @@ def additive_material_for(tex_file):
     node = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSample, -300, 0)
     node.texture = tex
     mel.connect_material_property(node, 'RGB', unreal.MaterialProperty.MP_EMISSIVE_COLOR)
-    mat.set_editor_property('used_with_static_mesh', True)  # see M_OA_Untextured comment above
     mel.recompile_material(mat)
     eal.save_loaded_asset(mat)
     additive_mat_assets[tex_file] = mat
@@ -175,14 +244,24 @@ for m in manifest['meshes']:
     if not isinstance(mesh, unreal.StaticMesh):
         unreal.log_warning(f'[OA] FAILED mesh {m["name"]}')
         continue
+    # Preserve additive MD3 surfaces; Nanite cannot render their blend mode.
+    nanite = mesh.get_editor_property('nanite_settings')
+    nanite.enabled = False
+    mesh.set_editor_property('nanite_settings', nanite)
     # assign per-surface materials; OBJ groups become slots named by usemtl
     slot_names = [str(sm.get_editor_property('imported_material_slot_name'))
                   for sm in mesh.get_editor_property('static_materials')]
     pick_material = additive_material_for if m.get('additive') else material_for
+    lower_slots = [s.lower() for s in slot_names]
     for surf in m['surfaces']:
-        mat = pick_material(surf['texture'])
-        if surf['name'] in slot_names:
-            idx = slot_names.index(surf['name'])
+        if surf.get('blend') == 'additive':
+            mat = additive_material_for(surf['texture'])
+        elif surf.get('blend') == 'masked' or surf.get('two_sided'):
+            mat = masked_material_for(surf['texture'], surf.get('two_sided', False), surf.get('blend') == 'masked')
+        else:
+            mat = pick_material(surf['texture'])
+        if surf['name'].lower() in lower_slots:
+            idx = lower_slots.index(surf['name'].lower())
         elif len(slot_names) == 1:
             idx = 0
         else:
@@ -263,6 +342,7 @@ def import_gltf_skeletal(filename, dest_path, asset_name):
     task.replace_existing = True
     pipeline = unreal.InterchangeGenericAssetsPipeline()
     pipeline.mesh_pipeline.import_morph_targets = True
+    pipeline.mesh_pipeline.morph_threshold_position = 0.001
     pipeline.mesh_pipeline.import_static_meshes = False
     pipeline.mesh_pipeline.import_skeletal_meshes = True
     pipeline.material_pipeline.import_materials = False
@@ -329,10 +409,20 @@ def set_skeletal_materials(mesh, mats):
 
 
 def materials_for_part(surface_map, slot_names):
-    """surfaceName->texturePath dict, ordered to match the mesh's own slots."""
+    """surfaceName->skin entry dict ({'texture','masked','two_sided'}),
+    ordered to match the mesh's own slots. Q3 surface/skin matching is
+    case-insensitive (neko's MD3 surfaces are 'Body'/'Skirt' but its .skin
+    says 'body'/'skirt') - match lowercased."""
+    lower_map = {k.lower(): v for k, v in surface_map.items()}
     out = []
     for slot in slot_names:
-        out.append(material_for(surface_map.get(slot)))
+        entry = lower_map.get(slot.lower())
+        if entry is None:
+            out.append(material_for(None))
+        elif entry['masked'] or entry['two_sided']:
+            out.append(masked_material_for(entry['texture'], entry['two_sided'], entry['masked']))
+        else:
+            out.append(material_for(entry['texture']))
     return out
 
 
@@ -340,8 +430,18 @@ for p in manifest.get('players', []):
     model = p['model']
     dest = f'{ROOT}/Players/{model.capitalize()}'
 
+    # Save (= block on the async DDC build) after EACH skeletal import before
+    # starting the next one: importing upper while a morph-heavy lower is
+    # still async-building crashes deterministically once the DDC is warm
+    # (AV at 'Waiting for skinned assets 0/1 (SK_Neko_Lower)' during the
+    # SK_Neko_Upper import - timing-dependent engine race, neko lower has 222
+    # morphs and a warm cache makes upper's import overtake the build).
     lower_mesh = import_gltf_skeletal(p['lower_gltf'], dest, f'SK_{model.capitalize()}_Lower')
+    if isinstance(lower_mesh, unreal.SkeletalMesh):
+        eal.save_loaded_asset(lower_mesh)
     upper_mesh = import_gltf_skeletal(p['upper_gltf'], dest, f'SK_{model.capitalize()}_Upper')
+    if isinstance(upper_mesh, unreal.SkeletalMesh):
+        eal.save_loaded_asset(upper_mesh)
     head_mesh = import_file(p['head_obj'], dest, f'SM_{model.capitalize()}_Head', combine_mesh=True)
 
     if not (isinstance(lower_mesh, unreal.SkeletalMesh) and isinstance(upper_mesh, unreal.SkeletalMesh)
@@ -422,12 +522,17 @@ for p in manifest.get('players', []):
     upper_morphs = upper_mesh.get_all_morph_target_names()
     expect_lower = (p['lower_frames'] - 1) if lower_slots else 0
     expect_upper = (p['upper_frames'] - 1) if upper_slots else 0
-    ok = (len(lower_morphs) == expect_lower and len(upper_morphs) == expect_upper
+    # Exact copies of frame 0 can be omitted by Interchange. Frame names,
+    # rather than array indices/counts, keep the sequencer synchronized.
+    missing_lower = required_morph_names(p['lower_gltf']) - {str(n) for n in lower_morphs}
+    missing_upper = required_morph_names(p['upper_gltf']) - {str(n) for n in upper_morphs}
+    ok = (not missing_lower and not missing_upper
           and len(anims) == 25 and len(skin_structs) == len(p['skins']))
     unreal.log(f'[OA] player {model}: {"OK" if ok else "CHECK"} '
                f'lower_morphs={len(lower_morphs)}/{expect_lower} '
                f'upper_morphs={len(upper_morphs)}/{expect_upper} anims={len(anims)}/25 '
-               f'skins={len(skin_structs)} slots(lower/upper/head)={len(lower_slots)}/{len(upper_slots)}/{len(head_slots)}')
+               f'skins={len(skin_structs)} slots(lower/upper/head)={len(lower_slots)}/{len(upper_slots)}/{len(head_slots)} '
+               f'missing_moving_frames={len(missing_lower)}/{len(missing_upper)}')
     if not ok:
         unreal.log_warning(f'[OA] player {model}: one or more sanity checks failed, see counts above')
 

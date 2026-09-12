@@ -296,4 +296,8 @@ def tag_to_ue(tag):
     scale = (_row_mag(a0) + _row_mag(a1) + _row_mag(a2)) / 3.0
     axis_ue = (_mirror_y(a0), tuple(-c for c in _mirror_y(a1)), _mirror_y(a2))
     ox, oy, oz = origin_ue
-    return (ox * QU_TO_UU, oy * QU_TO_UU, oz * QU_TO_UU), axis_to_quat(axis_ue), scale
+    # MD3 stores the child's basis vectors as rows. axis_to_quat expects
+    # the conventional matrix acting on column vectors, so transpose first.
+    # Passing the basis rows directly produces the inverse rotation.
+    rotation_matrix = tuple(zip(*axis_ue))
+    return (ox * QU_TO_UU, oy * QU_TO_UU, oz * QU_TO_UU), axis_to_quat(rotation_matrix), scale

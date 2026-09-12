@@ -124,6 +124,8 @@ void AArenaCharacter::BeginPlay()
 
 void AArenaCharacter::RefreshWeaponMeshes()
 {
+	if (LightningBeam.IsValid()) LightningBeam->Destroy();
+	LightningBeam.Reset();
 	const UArenaWeaponDefinition* Weapon = WeaponComponent->GetCurrentWeapon();
 	UStaticMesh* WorldMesh = (Weapon && !Weapon->WorldMesh.IsNull())
 		? Weapon->WorldMesh.LoadSynchronous() : nullptr;
@@ -150,6 +152,7 @@ void AArenaCharacter::RefreshWeaponMeshes()
 	const FVector ViewModelOffsetAdjust = Weapon ? Weapon->ViewModelOffsetAdjust : FVector::ZeroVector;
 	const FVector FirstPersonBasePose = FirstPersonWeaponOffset + ViewModelOffsetAdjust;
 	FirstPersonWeaponMesh->SetRelativeLocation(FirstPersonBasePose);
+	FirstPersonWeaponMesh->SetRelativeScale3D(FVector(FirstPersonWeaponScale));
 	if (MD3BodyComponent->HasValidModel())
 	{
 		// Attached to the MD3 body's tag_weapon attach point (RefreshCharacterModel)
@@ -220,6 +223,40 @@ void AArenaCharacter::MulticastFireFX_Implementation()
 	if (Weapon && !Weapon->FireSound.IsNull())
 	{
 		UGameplayStatics::PlaySoundAtLocation(this, Weapon->FireSound.LoadSynchronous(), GetActorLocation());
+	}
+}
+
+FVector AArenaCharacter::GetWeaponMuzzleLocation() const
+{
+	const UStaticMeshComponent* WeaponMesh = IsLocallyControlled() && !bDead ? FirstPersonWeaponMesh.Get() : ThirdPersonWeaponMesh.Get();
+	if (WeaponMesh && WeaponMesh->GetStaticMesh())
+	{
+		return WeaponMesh->DoesSocketExist(TEXT("tag_flash")) ? WeaponMesh->GetSocketLocation(TEXT("tag_flash"))
+			: WeaponMesh->GetComponentLocation() + WeaponMesh->GetForwardVector() * 40.0f;
+	}
+	return GetPawnViewLocation() + GetBaseAimRotation().Vector() * 44.0f;
+}
+
+void AArenaCharacter::MulticastHitscanFX_Implementation(int32 WeaponSlot, const TArray<FArenaShotVisual>& Shots)
+{
+	if (GetNetMode() == NM_DedicatedServer) return;
+	for (int32 i = 0; i < Shots.Num(); ++i)
+	{
+		const FArenaShotVisual& Shot = Shots[i];
+		if (WeaponSlot == 6)
+		{
+			if (LightningBeam.IsValid()) LightningBeam->RefreshBeam(Shot.End);
+			else LightningBeam = AArenaCombatEffect::SpawnBeam(this, Shot.End, WeaponSlot);
+		}
+		else if (WeaponSlot != 1 && i < 4)
+		{
+			AArenaCombatEffect::SpawnBeam(this, Shot.End, WeaponSlot);
+		}
+		if (Shot.bHit)
+		{
+			AArenaCombatEffect::SpawnBurst(this, FVector(Shot.End) + FVector(Shot.Normal) * 3.0f,
+				AArenaCombatEffect::WeaponColor(WeaponSlot), WeaponSlot == 7 ? 18.0f : 7.0f, 0.16f);
+		}
 	}
 }
 

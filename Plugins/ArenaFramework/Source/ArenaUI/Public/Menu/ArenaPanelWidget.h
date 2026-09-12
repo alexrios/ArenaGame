@@ -6,6 +6,7 @@
 #include "ArenaPanelWidget.generated.h"
 
 class UButton;
+class UTextBlock;
 class UVerticalBox;
 
 /**
@@ -35,8 +36,12 @@ protected:
 
 	// Overlays (pause/end-game) dim the game behind them.
 	bool bDimBackground = false;
+	bool bFramePanel = false;
+	float PanelWidth = 440.0f;
+	ESlateVisibility OwningPanelVisibility = ESlateVisibility::Visible;
 
 	UVerticalBox* ConstructRootColumn();
+	void StyleActionButton(UButton* Button, UTextBlock* Text, bool bCompact = false);
 	UButton* MakeButton(UVerticalBox* Parent, const FString& Label, FName Handler);
 	void AddTitle(UVerticalBox* Parent, const FString& Text, int32 FontSize = 36);
 

@@ -44,6 +44,8 @@ PAK_PRECEDENCE = [
     'pak4-textures.pk3',
     'pak2-players.pk3',
     'pak2-players-mature.pk3',
+    'pak5-TA.pk3',
+    'pak6-misc.pk3',
     'pak6-patch085.pk3',
     'pak6-patch088.pk3',
 ]
@@ -52,9 +54,15 @@ PAK_PRECEDENCE = [
 # or equals one of the exact filenames.
 PREFIXES = (
     'env/',
-    'models/players/',
-    'models/gibs/',
-    'sound/player/',
+    # The staging manifest also needs weapons, ammo, health, armor and flags.
+    # A players-only extraction silently left every pickup and weapon invisible.
+    'models/',
+    'sound/',
+    'icons/',
+    'gfx/',
+    'menu/',
+    'levelshots/',
+    'music/',
     'maps/',
     'textures/',
     'scripts/',

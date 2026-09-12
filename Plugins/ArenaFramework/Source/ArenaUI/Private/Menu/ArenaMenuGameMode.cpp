@@ -5,6 +5,7 @@
 #include "Blueprint/UserWidget.h"
 #include "GameFramework/SpectatorPawn.h"
 #include "Menu/ArenaMainMenuWidget.h"
+#include "Kismet/GameplayStatics.h"
 
 void AArenaMenuHUD::BeginPlay()
 {
@@ -18,6 +19,9 @@ void AArenaMenuHUD::BeginPlay()
 
 	if (UUserWidget* Menu = CreateWidget<UArenaMainMenuWidget>(PC, UArenaMainMenuWidget::StaticClass()))
 	{
+		TArray<AActor*> Cameras;
+		UGameplayStatics::GetAllActorsWithTag(this, TEXT("ArenaMenuCamera"), Cameras);
+		if (!Cameras.IsEmpty()) PC->SetViewTarget(Cameras[0]);
 		Menu->AddToViewport();
 		PC->SetShowMouseCursor(true);
 		FInputModeUIOnly InputMode;

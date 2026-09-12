@@ -34,6 +34,7 @@ protected:
 	void DrawScoreboard();
 	void DrawResults();
 
+	void DrawHudLabel(const FString& Text, float X, float Y, float Size, const FLinearColor& Color, bool bCenter = false);
 	void DrawTextLine(const FString& Text, float X, float Y, const FLinearColor& Color, bool bLarge = false, bool bCenterX = false);
 
 	// Lazy texture cache (icons/crosshairs/portraits, Tools/stage_oa_assets.py

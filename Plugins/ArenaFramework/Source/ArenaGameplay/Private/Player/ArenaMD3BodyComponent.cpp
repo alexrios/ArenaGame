@@ -324,13 +324,26 @@ void UArenaMD3BodyComponent::ApplyMorphs(USkeletalMeshComponent* Comp, int32 Fra
 	}
 	Comp->ClearMorphTargets();
 	const TArray<TObjectPtr<UMorphTarget>>& Morphs = Comp->GetSkeletalMeshAsset()->GetMorphTargets();
+	const bool bNamedFrames = Morphs.ContainsByPredicate([](const TObjectPtr<UMorphTarget>& Morph)
+	{
+		return Morph && Morph->GetName().StartsWith(TEXT("frame_"));
+	});
 
-	auto ApplyOne = [&Comp, &Morphs](int32 Frame, float Weight)
+	auto ApplyOne = [&Comp, &Morphs, bNamedFrames](int32 Frame, float Weight)
 	{
 		if (Frame <= 0 || Weight <= 0.0f)
 		{
 			return; // frame 0 IS the base mesh - no morph target needed to show it
 		}
+		if (bNamedFrames)
+		{
+			// Import can omit an all-zero target or reorder targets. The
+			// absolute frame name keeps geometry synchronized with MD3 tags.
+			// A missing target intentionally leaves the base pose unchanged.
+			Comp->SetMorphTarget(FName(*FString::Printf(TEXT("frame_%04d"), Frame)), Weight);
+			return;
+		}
+		// Compatibility with assets generated before named-frame exports.
 		const int32 Index = Frame - 1;
 		if (Morphs.IsValidIndex(Index) && Morphs[Index])
 		{

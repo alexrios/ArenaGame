@@ -39,5 +39,12 @@ public:
 	UPROPERTY(Config)
 	int32 CrosshairIndex = 0;
 
+	// Status and inventory size, bounded by the space available beside the weapon.
+	UPROPERTY(Config)
+	float HudScale = 1.0f;
+
+	UPROPERTY(Config)
+	bool bShowMovementMetrics = false;
+
 	virtual void SetToDefaults() override;
 };

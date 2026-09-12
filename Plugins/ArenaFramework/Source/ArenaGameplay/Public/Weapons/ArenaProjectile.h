@@ -43,7 +43,7 @@ public:
 	void ConfigureBallistics(float GravityScale, bool bInBounces, float InFuseTime);
 
 	// Server-set at spawn; replicated so late/remote clients dress the projectile.
-	void InitVisuals(const TSoftObjectPtr<UStaticMesh>& InMesh, const TSoftObjectPtr<USoundBase>& InExplosionSound);
+	void InitVisuals(const TSoftObjectPtr<UStaticMesh>& InMesh, const TSoftObjectPtr<USoundBase>& InExplosionSound, int32 WeaponSlot = 5);
 
 	UPROPERTY(VisibleAnywhere, Category = "Arena|Projectile")
 	TObjectPtr<USphereComponent> CollisionSphere;
@@ -63,9 +63,11 @@ protected:
 
 	void Explode(AActor* DirectHitActor, const FVector& Location);
 
-	// Explosion feedback on every machine (sound now; cue/FX pass later).
-	UFUNCTION(NetMulticast, Unreliable)
-	void MulticastExplodeFX(FVector Location);
+	// Explosion feedback on every machine, independent of actor replication order.
+	// The projectile is destroyed immediately after this RPC. Reliable delivery
+	// preserves the explosion notification when its actor channel closes.
+	UFUNCTION(NetMulticast, Reliable)
+	void MulticastExplodeFX(FVector Location, uint8 WeaponSlot);
 
 	void OnFuseExpired();
 
@@ -77,6 +79,9 @@ protected:
 
 	UPROPERTY(Replicated)
 	TSoftObjectPtr<USoundBase> ExplosionSound;
+
+	UPROPERTY(ReplicatedUsing = OnRep_VisualMesh)
+	uint8 VisualWeaponSlot = 5;
 
 	bool bExploded = false;
 	FTimerHandle FuseTimerHandle;

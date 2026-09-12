@@ -113,6 +113,7 @@ void UArenaGA_Fire::FireHitscan(AArenaCharacter* Character, const UArenaWeaponDe
 
 	UAbilitySystemComponent* SourceASC =
 		UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(Character);
+	TArray<FArenaShotVisual> ShotVisuals;
 
 	for (int32 Pellet = 0; Pellet < FMath::Max(Weapon->Pellets, 1); ++Pellet)
 	{
@@ -123,6 +124,8 @@ void UArenaGA_Fire::FireHitscan(AArenaCharacter* Character, const UArenaWeaponDe
 		}
 
 		FHitResult Hit;
+		FArenaShotVisual Visual;
+		Visual.End = Start + PelletDir * Weapon->HitscanRange;
 		FCollisionQueryParams Params(SCENE_QUERY_STAT(ArenaHitscan), false, Character);
 
 		// Rail passes through up to MaxPenetrations bodies (g_weapon.c railgun
@@ -132,6 +135,9 @@ void UArenaGA_Fire::FireHitscan(AArenaCharacter* Character, const UArenaWeaponDe
 			Hit, Start, Start + PelletDir * Weapon->HitscanRange, ECC_Pawn, Params))
 		{
 			AActor* HitActor = Hit.GetActor();
+			Visual.End = Hit.ImpactPoint;
+			Visual.Normal = Hit.ImpactNormal;
+			Visual.bHit = true;
 			UAbilitySystemComponent* TargetASC = HitActor
 				? UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(HitActor) : nullptr;
 			if (!TargetASC)
@@ -143,8 +149,16 @@ void UArenaGA_Fire::FireHitscan(AArenaCharacter* Character, const UArenaWeaponDe
 				Weapon->Damage * UArenaCombatStatics::GetDamageOutputMultiplier(SourceASC));
 			Params.AddIgnoredActor(HitActor);
 			--BodiesLeft;
+			if (BodiesLeft > 0)
+			{
+				// A penetrating rail keeps traveling if the next trace finds open air.
+				Visual.End = Start + PelletDir * Weapon->HitscanRange;
+				Visual.bHit = false;
+			}
 		}
+		ShotVisuals.Add(Visual);
 	}
+	Character->MulticastHitscanFX(Weapon->WeaponSlot, ShotVisuals);
 }
 
 void UArenaGA_Fire::FireProjectile(AArenaCharacter* Character, const UArenaWeaponDefinition* Weapon) const
@@ -171,6 +185,6 @@ void UArenaGA_Fire::FireProjectile(AArenaCharacter* Character, const UArenaWeapo
 		Projectile->SetSpeed(Weapon->ProjectileSpeed);
 		Projectile->ConfigureBallistics(Weapon->ProjectileGravityScale,
 			Weapon->bProjectileBounce, Weapon->ProjectileFuseTime);
-		Projectile->InitVisuals(Weapon->ProjectileMesh, Weapon->ExplosionSound);
+		Projectile->InitVisuals(Weapon->ProjectileMesh, Weapon->ExplosionSound, Weapon->WeaponSlot);
 	}
 }

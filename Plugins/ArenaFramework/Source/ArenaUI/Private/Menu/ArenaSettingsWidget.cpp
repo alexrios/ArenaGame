@@ -4,6 +4,10 @@
 
 #include "Blueprint/WidgetTree.h"
 #include "Components/Button.h"
+#include "Components/ButtonSlot.h"
+#include "Components/CheckBox.h"
+#include "Components/ScrollBox.h"
+#include "Components/SizeBox.h"
 #include "Components/ComboBoxString.h"
 #include "Components/HorizontalBox.h"
 #include "Components/HorizontalBoxSlot.h"
@@ -22,6 +26,15 @@
 
 namespace
 {
+	void StyleSettingsText(UTextBlock* Text)
+	{
+		FSlateFontInfo Font = Text->GetFont();
+		Font.Size = 20;
+		Text->SetFont(Font);
+		Text->SetAutoWrapText(true);
+		Text->SetColorAndOpacity(FSlateColor(FLinearColor(0.93f, 0.96f, 1.0f)));
+	}
+
 	constexpr float MinFov = 70.0f;
 	constexpr float MaxFov = 130.0f;
 	constexpr float MinSensitivity = 0.1f;
@@ -57,6 +70,8 @@ UArenaSettingsWidget::UArenaSettingsWidget(const FObjectInitializer& ObjectIniti
 	: Super(ObjectInitializer)
 {
 	bDimBackground = true;
+	bFramePanel = true;
+	PanelWidth = 760.0f;
 	SetIsFocusable(true);
 }
 
@@ -75,33 +90,63 @@ UEnhancedInputUserSettings* UArenaSettingsWidget::GetUserSettings() const
 void UArenaSettingsWidget::BuildPanel(UVerticalBox* Column)
 {
 	AddTitle(Column, TEXT("SETTINGS"));
+	// The title and Back button remain reachable while the options scroll.
+	USizeBox* BodySize = WidgetTree->ConstructWidget<USizeBox>();
+	BodySize->SetHeightOverride(560);
+	UScrollBox* Scroll = WidgetTree->ConstructWidget<UScrollBox>();
+	Scroll->SetAlwaysShowScrollbar(true);
+	// Let the settings widget receive wheel input while a binding is armed.
+	Scroll->SetConsumeMouseWheel(EConsumeMouseWheel::Never);
+	Scroll->SetScrollWhenFocusChanges(EScrollWhenFocusChanges::AnimatedScroll);
+	BodySize->AddChild(Scroll);
+	UVerticalBoxSlot* BodySlot = Column->AddChildToVerticalBox(BodySize);
+	BodySlot->SetHorizontalAlignment(HAlign_Fill);
+	BodySlot->SetPadding(FMargin(0, 0, 0, 16));
+	UVerticalBox* Options = WidgetTree->ConstructWidget<UVerticalBox>();
+	Scroll->AddChild(Options);
 
 	const UArenaGameUserSettings* Settings = UArenaGameUserSettings::Get();
 	const float Fov = Settings ? Settings->FieldOfView : UArenaGameUserSettings::DefaultFieldOfView;
 	const float Sensitivity = Settings ? Settings->MouseSensitivity : UArenaGameUserSettings::DefaultMouseSensitivity;
 
-	BuildSliderRow(Column, TEXT("Field of view"), MinFov, MaxFov, Fov,
+	BuildSliderRow(Options, TEXT("Field of view"), MinFov, MaxFov, Fov,
 		GET_FUNCTION_NAME_CHECKED(UArenaSettingsWidget, OnFovChanged),
 		MutableView(FovSlider), MutableView(FovValueText));
 	FovValueText->SetText(FText::AsNumber(FMath::RoundToInt(Fov)));
 
-	BuildSliderRow(Column, TEXT("Mouse sensitivity"), MinSensitivity, MaxSensitivity, Sensitivity,
+	BuildSliderRow(Options, TEXT("Mouse sensitivity"), MinSensitivity, MaxSensitivity, Sensitivity,
 		GET_FUNCTION_NAME_CHECKED(UArenaSettingsWidget, OnSensitivityChanged),
 		MutableView(SensitivitySlider), MutableView(SensitivityValueText));
 	SensitivityValueText->SetText(FText::FromString(FString::Printf(TEXT("%.2f"), Sensitivity)));
 
 	const int32 CrosshairIndex = Settings ? Settings->CrosshairIndex : 0;
-	BuildSliderRow(Column, TEXT("Crosshair"), MinCrosshair, MaxCrosshair, static_cast<float>(CrosshairIndex),
+	BuildSliderRow(Options, TEXT("Crosshair"), MinCrosshair, MaxCrosshair, static_cast<float>(CrosshairIndex),
 		GET_FUNCTION_NAME_CHECKED(UArenaSettingsWidget, OnCrosshairChanged),
 		MutableView(CrosshairSlider), MutableView(CrosshairValueText));
 	CrosshairSlider->SetStepSize(1.0f);
 	CrosshairValueText->SetText(FText::FromString(FString::Printf(TEXT("%c"), TCHAR('A' + CrosshairIndex))));
 
-	AddTitle(Column, TEXT("CHARACTER"), 22);
-	BuildModelRow(Column);
+	const float HudScale = Settings ? FMath::Clamp(Settings->HudScale, 0.8f, 1.3f) : 1.0f;
+	BuildSliderRow(Options, TEXT("HUD size"), 0.8f, 1.3f, HudScale,
+		GET_FUNCTION_NAME_CHECKED(UArenaSettingsWidget, OnHudScaleChanged),
+		MutableView(HudScaleSlider), MutableView(HudScaleValueText));
+	HudScaleValueText->SetText(FText::FromString(FString::Printf(TEXT("%d%%"), FMath::RoundToInt(HudScale * 100))));
+	UHorizontalBox* MetricsRow = WidgetTree->ConstructWidget<UHorizontalBox>();
+	UTextBlock* MetricsLabel = WidgetTree->ConstructWidget<UTextBlock>();
+	MetricsLabel->SetText(FText::FromString(TEXT("Movement speed readout")));
+	StyleSettingsText(MetricsLabel);
+	MetricsRow->AddChildToHorizontalBox(MetricsLabel)->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+	MovementMetricsBox = WidgetTree->ConstructWidget<UCheckBox>();
+	MovementMetricsBox->SetIsChecked(Settings && Settings->bShowMovementMetrics);
+	MovementMetricsBox->OnCheckStateChanged.AddDynamic(this, &UArenaSettingsWidget::OnMovementMetricsChanged);
+	MetricsRow->AddChildToHorizontalBox(MovementMetricsBox)->SetPadding(FMargin(12, 0));
+	Options->AddChildToVerticalBox(MetricsRow)->SetPadding(FMargin(0, 10, 0, 20));
 
-	AddTitle(Column, TEXT("KEY BINDINGS"), 22);
-	BuildBindingRows(Column);
+	AddTitle(Options, TEXT("CHARACTER"), 22);
+	BuildModelRow(Options);
+
+	AddTitle(Options, TEXT("KEY BINDINGS"), 22);
+	BuildBindingRows(Options);
 
 	MakeButton(Column, TEXT("Reset to Defaults"), GET_FUNCTION_NAME_CHECKED(UArenaSettingsWidget, OnResetDefaults));
 	MakeButton(Column, TEXT("Back"), GET_FUNCTION_NAME_CHECKED(UArenaSettingsWidget, OnBack));
@@ -114,6 +159,7 @@ void UArenaSettingsWidget::BuildSliderRow(UVerticalBox* Parent, const FString& L
 
 	UTextBlock* Text = WidgetTree->ConstructWidget<UTextBlock>();
 	Text->SetText(FText::FromString(Label));
+	StyleSettingsText(Text);
 	UHorizontalBoxSlot* LabelSlot = Row->AddChildToHorizontalBox(Text);
 	LabelSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
 	LabelSlot->SetVerticalAlignment(VAlign_Center);
@@ -130,7 +176,12 @@ void UArenaSettingsWidget::BuildSliderRow(UVerticalBox* Parent, const FString& L
 	SliderSlot->SetVerticalAlignment(VAlign_Center);
 
 	OutValueText = WidgetTree->ConstructWidget<UTextBlock>();
-	UHorizontalBoxSlot* ValueSlot = Row->AddChildToHorizontalBox(OutValueText);
+	StyleSettingsText(OutValueText);
+	OutValueText->SetAutoWrapText(false);
+	USizeBox* ValueSize = WidgetTree->ConstructWidget<USizeBox>();
+	ValueSize->SetWidthOverride(64);
+	ValueSize->AddChild(OutValueText);
+	UHorizontalBoxSlot* ValueSlot = Row->AddChildToHorizontalBox(ValueSize);
 	ValueSlot->SetPadding(FMargin(12.0f, 0.0f, 0.0f, 0.0f));
 	ValueSlot->SetVerticalAlignment(VAlign_Center);
 
@@ -148,6 +199,7 @@ void UArenaSettingsWidget::BuildModelRow(UVerticalBox* Parent)
 
 	UTextBlock* Text = WidgetTree->ConstructWidget<UTextBlock>();
 	Text->SetText(FText::FromString(TEXT("Model")));
+	StyleSettingsText(Text);
 	UHorizontalBoxSlot* LabelSlot = Row->AddChildToHorizontalBox(Text);
 	LabelSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
 	LabelSlot->SetVerticalAlignment(VAlign_Center);
@@ -208,20 +260,28 @@ void UArenaSettingsWidget::BuildBindingRows(UVerticalBox* Parent)
 
 		UTextBlock* Label = WidgetTree->ConstructWidget<UTextBlock>();
 		Label->SetText(FText::FromString(BindingRow.DisplayName));
+		StyleSettingsText(Label);
 		UHorizontalBoxSlot* LabelSlot = Row->AddChildToHorizontalBox(Label);
 		LabelSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
 		LabelSlot->SetVerticalAlignment(VAlign_Center);
+		LabelSlot->SetPadding(FMargin(0, 0, 12, 0));
 
 		UButton* Button = WidgetTree->ConstructWidget<UButton>();
 		UTextBlock* KeyText = WidgetTree->ConstructWidget<UTextBlock>();
 		KeyText->SetText(Mapping ? KeyDisplay(Mapping->GetCurrentKey()) : FText::FromString(TEXT("---")));
-		KeyText->SetColorAndOpacity(FSlateColor(FLinearColor::Black));
-		Button->AddChild(KeyText);
+		StyleActionButton(Button, KeyText, true);
+		KeyText->SetAutoWrapText(true);
+		KeyText->SetJustification(ETextJustify::Center);
+		UButtonSlot* KeySlot = CastChecked<UButtonSlot>(Button->AddChild(KeyText));
+		KeySlot->SetHorizontalAlignment(HAlign_Fill);
+		KeySlot->SetPadding(FMargin(10, 6));
 		FScriptDelegate Delegate;
 		Delegate.BindUFunction(this, GET_FUNCTION_NAME_CHECKED(UArenaSettingsWidget, OnBindingClicked));
 		Button->OnClicked.Add(Delegate);
 		UHorizontalBoxSlot* ButtonSlot = Row->AddChildToHorizontalBox(Button);
-		ButtonSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+		FSlateChildSize KeyWidth(ESlateSizeRule::Fill);
+		KeyWidth.Value = 1.4f;
+		ButtonSlot->SetSize(KeyWidth);
 		ButtonSlot->SetVerticalAlignment(VAlign_Center);
 
 		BindingLabels.Add(KeyText);
@@ -386,6 +446,17 @@ void UArenaSettingsWidget::OnCrosshairChanged(float Value)
 	CrosshairValueText->SetText(FText::FromString(FString::Printf(TEXT("%c"), TCHAR('A' + Index))));
 }
 
+void UArenaSettingsWidget::OnHudScaleChanged(float Value)
+{
+	if (UArenaGameUserSettings* Settings = UArenaGameUserSettings::Get()) Settings->HudScale = Value;
+	HudScaleValueText->SetText(FText::FromString(FString::Printf(TEXT("%d%%"), FMath::RoundToInt(Value * 100))));
+}
+
+void UArenaSettingsWidget::OnMovementMetricsChanged(bool bChecked)
+{
+	if (UArenaGameUserSettings* Settings = UArenaGameUserSettings::Get()) Settings->bShowMovementMetrics = bChecked;
+}
+
 void UArenaSettingsWidget::OnModelChanged(FString SelectedItem, ESelectInfo::Type SelectionType)
 {
 	ApplySelectedModel(SelectedItem.ToLower());
@@ -447,6 +518,11 @@ void UArenaSettingsWidget::OnResetDefaults()
 		SensitivitySlider->SetValue(Settings->MouseSensitivity);
 		SensitivityValueText->SetText(FText::FromString(
 			FString::Printf(TEXT("%.2f"), Settings->MouseSensitivity)));
+		Settings->HudScale = 1.0f;
+		Settings->bShowMovementMetrics = false;
+		HudScaleSlider->SetValue(1.0f);
+		HudScaleValueText->SetText(FText::FromString(TEXT("100%")));
+		MovementMetricsBox->SetIsChecked(false);
 		Settings->CrosshairIndex = 0;
 		CrosshairSlider->SetValue(0.0f);
 		CrosshairValueText->SetText(FText::FromString(TEXT("A")));
@@ -502,6 +578,7 @@ void UArenaSettingsWidget::NativeDestruct()
 	// whichever panel (main menu / pause menu) opened this overlay.
 	if (UUserWidget* Owner = OwningPanel.Get())
 	{
+		Owner->SetVisibility(OwningPanelVisibility);
 		Owner->SetKeyboardFocus();
 	}
 

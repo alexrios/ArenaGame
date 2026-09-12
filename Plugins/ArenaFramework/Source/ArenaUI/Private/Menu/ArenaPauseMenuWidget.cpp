@@ -9,6 +9,7 @@ UArenaPauseMenuWidget::UArenaPauseMenuWidget(const FObjectInitializer& ObjectIni
 	: Super(ObjectInitializer)
 {
 	bDimBackground = true;
+	bFramePanel = true;
 	SetIsFocusable(true);
 }
 

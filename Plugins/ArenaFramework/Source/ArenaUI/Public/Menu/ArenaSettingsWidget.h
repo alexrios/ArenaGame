@@ -7,6 +7,7 @@
 #include "ArenaSettingsWidget.generated.h"
 
 class UComboBoxString;
+class UCheckBox;
 class UEnhancedInputUserSettings;
 class UImage;
 class UInputMappingContext;
@@ -39,6 +40,8 @@ protected:
 	UFUNCTION() void OnFovChanged(float Value);
 	UFUNCTION() void OnSensitivityChanged(float Value);
 	UFUNCTION() void OnCrosshairChanged(float Value);
+	UFUNCTION() void OnHudScaleChanged(float Value);
+	UFUNCTION() void OnMovementMetricsChanged(bool bChecked);
 	UFUNCTION() void OnModelChanged(FString SelectedItem, ESelectInfo::Type SelectionType);
 	UFUNCTION() void OnBindingClicked();
 	UFUNCTION() void OnResetDefaults();
@@ -73,6 +76,9 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UTextBlock> FovValueText;
 	UPROPERTY(Transient) TObjectPtr<USlider> SensitivitySlider;
 	UPROPERTY(Transient) TObjectPtr<UTextBlock> SensitivityValueText;
+	UPROPERTY(Transient) TObjectPtr<USlider> HudScaleSlider;
+	UPROPERTY(Transient) TObjectPtr<UTextBlock> HudScaleValueText;
+	UPROPERTY(Transient) TObjectPtr<UCheckBox> MovementMetricsBox;
 	UPROPERTY(Transient) TObjectPtr<USlider> CrosshairSlider;
 	UPROPERTY(Transient) TObjectPtr<UTextBlock> CrosshairValueText;
 	UPROPERTY(Transient) TObjectPtr<UComboBoxString> ModelCombo;

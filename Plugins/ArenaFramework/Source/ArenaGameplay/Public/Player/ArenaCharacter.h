@@ -4,6 +4,7 @@
 
 #include "GameFramework/Character.h"
 #include "AbilitySystemInterface.h"
+#include "Weapons/ArenaCombatEffect.h"
 #include "ArenaCharacter.generated.h"
 
 class UArenaAbilitySystemComponent;
@@ -65,6 +66,12 @@ public:
 
 	UFUNCTION(NetMulticast, Unreliable)
 	void MulticastFireFX();
+
+	// Server-resolved endpoints keep tracers/impacts consistent with the actual hit.
+	UFUNCTION(NetMulticast, Unreliable)
+	void MulticastHitscanFX(int32 WeaponSlot, const TArray<FArenaShotVisual>& Shots);
+
+	FVector GetWeaponMuzzleLocation() const;
 
 protected:
 	// Binds the PlayerState-owned ASC to this avatar.
@@ -165,6 +172,10 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Arena|Weapons")
 	FVector FirstPersonWeaponOffset = FVector(30.0f, 14.0f, -16.0f);
 
+	// Imported world-scale weapons need a smaller camera-space presentation.
+	UPROPERTY(EditDefaultsOnly, Category = "Arena|Weapons", meta = (ClampMin = "0.1", ClampMax = "2.0"))
+	float FirstPersonWeaponScale = 0.55f;
+
 	// hand_r-relative pose; MD3 weapons are X-forward, origin at the grip.
 	UPROPERTY(EditDefaultsOnly, Category = "Arena|Weapons")
 	FVector ThirdPersonWeaponOffset = FVector(8.0f, 4.0f, 0.0f);
@@ -174,6 +185,7 @@ protected:
 
 	// Suppresses the switch sound on the initial loadout refresh.
 	bool bWeaponMeshInitialized = false;
+	TWeakObjectPtr<AArenaCombatEffect> LightningBeam;
 
 	UPROPERTY(VisibleAnywhere, Category = "Arena|Weapons")
 	TObjectPtr<UArenaWeaponComponent> WeaponComponent;
