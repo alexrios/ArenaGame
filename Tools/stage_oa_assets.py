@@ -459,6 +459,9 @@ def stage_textures2d(manifest):
         for suffix, tag in (('default', ''), ('red', '_Red'), ('blue', '_Blue')):
             rel = f'models/players/{model}/icon_{suffix}.tga'
             src = os.path.join(ASSETS, rel)
+            # Sorceress ships only red/blue icons; its standard drow skin is blue.
+            if model == 'sorceress' and suffix == 'default' and not os.path.isfile(src):
+                src = os.path.join(ASSETS, 'models/players/sorceress/icon_blue.tga')
             if not os.path.isfile(src):
                 continue
             name = f'T_Portrait_{model.capitalize()}{tag}'

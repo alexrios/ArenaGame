@@ -287,51 +287,69 @@ void AArenaDebugHUD::DrawMatchInfo()
 	}
 }
 
+FString AArenaDebugHUD::FitHudText(const FString& Text, float Width, float Size) const
+{
+	UFont* Font = GEngine->GetMediumFont();
+	const float Scale = Size / FMath::Max(1.0f, float(Font->GetMaxCharHeight()));
+	const auto Fits = [this, Font, Scale, Width](const FString& Value)
+	{
+		float X, Y; UCanvas::StrLen(Font, Value, X, Y, false, Canvas->Canvas);
+		return X * Scale <= Width;
+	};
+	if (Fits(Text)) return Text;
+	const FString Ellipsis(TEXT("…"));
+	if (!Fits(Ellipsis)) return FString();
+	int32 Low = 0, High = Text.Len();
+	while (Low < High)
+	{
+		const int32 Mid = (Low + High + 1) / 2;
+		if (Fits(Text.Left(Mid) + Ellipsis)) Low = Mid; else High = Mid - 1;
+	}
+	return Text.Left(Low) + Ellipsis;
+}
+
 void AArenaDebugHUD::DrawKillFeed()
 {
 	const AArenaGameState* GS = GetWorld()->GetGameState<AArenaGameState>();
 	const APlayerController* PC = GetOwningPlayerController();
-	if (!GS || !PC)
-	{
-		return;
-	}
-
+	if (!GS || !PC) return;
 	const float Now = GetWorld()->GetTimeSeconds();
 	const FString MyName = PC->PlayerState ? PC->PlayerState->GetPlayerName() : FString();
-
-	// Top-right feed: last 4 entries within 8s.
-	float Y = 40.0f;
+	const float Scale = FMath::Clamp(float(Canvas->SizeY) / 720.0f, 0.8f, 1.1f);
+	const float FontSize = 16.0f * Scale;
+	const float Width = FMath::Min(float(Canvas->SizeX) - 32.0f, FMath::Clamp(Canvas->SizeX * 0.42f, 250.0f, 520.0f));
+	const float X = Canvas->SizeX - Width - 16.0f;
+	const float InnerWidth = Width - 20.0f * Scale;
+	float Y = FMath::Max(96.0f, 96.0f * Scale); // leave room for CTF flag status at y=76
 	int32 Shown = 0;
 	for (int32 i = GS->KillFeed.Num() - 1; i >= 0 && Shown < 4; --i)
 	{
 		const FArenaKillFeedEntry& E = GS->KillFeed[i];
-		if (Now - E.Time > 8.0f)
-		{
-			break;
-		}
-		const FString Weapon = E.ModTag.IsValid()
-			? E.ModTag.ToString().Replace(TEXT("Arena.Damage.Mod."), TEXT("")) : TEXT("?");
-		const FString Line = E.bSuicide
-			? FString::Printf(TEXT("%s died (%s)"), *E.VictimName, *Weapon)
-			: FString::Printf(TEXT("%s [%s] %s"), *E.KillerName, *Weapon, *E.VictimName);
+		if (Now - E.Time > 8.0f) break;
+		const FString Weapon = FitHudText(E.ModTag.IsValid()
+			? E.ModTag.ToString().Replace(TEXT("Arena.Damage.Mod."), TEXT("")) : TEXT("?"), InnerWidth * 0.26f, FontSize);
+		const float NameWidth = InnerWidth * (E.bSuicide ? 0.52f : 0.32f);
+		const FString Victim = FitHudText(E.VictimName, NameWidth, FontSize);
+		const FString Killer = FitHudText(E.KillerName, NameWidth, FontSize);
+		// Match/CTF announcements use an empty killer and damage tag in this feed.
+		const bool bAnnouncement = E.bSuicide && E.KillerName.IsEmpty() && !E.ModTag.IsValid();
+		const FString Line = bAnnouncement ? E.VictimName : E.bSuicide ? FString::Printf(TEXT("%s died (%s)"), *Victim, *Weapon)
+			: FString::Printf(TEXT("%s [%s] %s"), *Killer, *Weapon, *Victim);
 		const bool bMine = E.KillerName == MyName || E.VictimName == MyName;
-		DrawTextLine(Line, Canvas->SizeX - 420.0f, Y, bMine ? FLinearColor::Yellow : FLinearColor::White);
-		Y += 22.0f;
+		DrawRect(FLinearColor(0.012f, 0.02f, 0.035f, 0.94f), X, Y - 4 * Scale, Width, 26 * Scale);
+		DrawRect(bMine ? FLinearColor(1, 0.65f, 0.12f) : FLinearColor(0.1f, 0.6f, 0.9f), X, Y - 4 * Scale, 3 * Scale, 26 * Scale);
+		DrawHudLabel(FitHudText(Line, InnerWidth, FontSize), X + 10 * Scale, Y, FontSize, FLinearColor(0.93f, 0.96f, 1));
+		Y += 28 * Scale;
 		++Shown;
 	}
-
-	// Center frag message for your kills within 3s ("You fragged X").
 	for (int32 i = GS->KillFeed.Num() - 1; i >= 0; --i)
 	{
 		const FArenaKillFeedEntry& E = GS->KillFeed[i];
-		if (Now - E.Time > 3.0f)
-		{
-			break;
-		}
+		if (Now - E.Time > 3.0f) break;
 		if (!E.bSuicide && E.KillerName == MyName)
 		{
-			DrawTextLine(FString::Printf(TEXT("You fragged %s"), *E.VictimName),
-				Canvas->SizeX * 0.5f, Canvas->SizeY * 0.32f, FLinearColor::Yellow, true, true);
+			const FString Message = FitHudText(FString::Printf(TEXT("You fragged %s"), *E.VictimName), Canvas->SizeX - 48.0f, 20 * Scale);
+			DrawHudLabel(Message, Canvas->SizeX * 0.5f, Canvas->SizeY * 0.32f, 20 * Scale, FLinearColor::Yellow, true);
 			break;
 		}
 	}

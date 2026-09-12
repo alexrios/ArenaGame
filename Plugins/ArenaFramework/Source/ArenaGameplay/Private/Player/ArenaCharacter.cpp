@@ -36,7 +36,8 @@
 AArenaCharacter::AArenaCharacter(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer.SetDefaultSubobjectClass<UArenaCharacterMovementComponent>(ACharacter::CharacterMovementComponentName))
 {
-	PrimaryActorTick.bCanEverTick = false;
+	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.bStartWithTickEnabled = false; // enabled only while an MD3 corpse falls
 
 	// Q3 player box 30x30x56 qu at 1 qu = 3.125 uu -> ~94 wide, 175 tall.
 	// Capsule R42 inscribes the box width; widen toward 46 if doorways snag (M1).
@@ -55,11 +56,17 @@ AArenaCharacter::AArenaCharacter(const FObjectInitializer& ObjectInitializer)
 	FirstPersonCamera->SetupAttachment(GetCapsuleComponent());
 	FirstPersonCamera->SetRelativeLocation(FVector(0.0f, 0.0f, BaseEyeHeight));
 	FirstPersonCamera->bUsePawnControlRotation = true;
+	// Compress only view-model depth, keeping the same on-screen projection.
+	FirstPersonCamera->SetEnableFirstPersonScale(true);
+	FirstPersonCamera->SetFirstPersonScale(0.1f);
+	FirstPersonCamera->SetEnableFirstPersonFieldOfView(true);
+	FirstPersonCamera->SetFirstPersonFieldOfView(90.0f);
 
 	FirstPersonWeaponMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("FirstPersonWeaponMesh"));
 	FirstPersonWeaponMesh->SetupAttachment(FirstPersonCamera);
 	FirstPersonWeaponMesh->SetRelativeLocation(FirstPersonWeaponOffset);
 	FirstPersonWeaponMesh->SetOnlyOwnerSee(true);
+	FirstPersonWeaponMesh->SetFirstPersonPrimitiveType(EFirstPersonPrimitiveType::FirstPerson);
 	FirstPersonWeaponMesh->SetCastShadow(false);
 	FirstPersonWeaponMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 
@@ -76,6 +83,7 @@ AArenaCharacter::AArenaCharacter(const FObjectInitializer& ObjectInitializer)
 	FirstPersonFlashMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("FirstPersonFlashMesh"));
 	FirstPersonFlashMesh->SetupAttachment(FirstPersonWeaponMesh, TEXT("tag_flash"));
 	FirstPersonFlashMesh->SetOnlyOwnerSee(true);
+	FirstPersonFlashMesh->SetFirstPersonPrimitiveType(EFirstPersonPrimitiveType::FirstPerson);
 	FirstPersonFlashMesh->SetCastShadow(false);
 	FirstPersonFlashMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	FirstPersonFlashMesh->SetVisibility(false);
@@ -83,6 +91,7 @@ AArenaCharacter::AArenaCharacter(const FObjectInitializer& ObjectInitializer)
 	FirstPersonBarrelMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("FirstPersonBarrelMesh"));
 	FirstPersonBarrelMesh->SetupAttachment(FirstPersonWeaponMesh, TEXT("tag_barrel"));
 	FirstPersonBarrelMesh->SetOnlyOwnerSee(true);
+	FirstPersonBarrelMesh->SetFirstPersonPrimitiveType(EFirstPersonPrimitiveType::FirstPerson);
 	FirstPersonBarrelMesh->SetCastShadow(false);
 	FirstPersonBarrelMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 
@@ -115,11 +124,64 @@ AArenaCharacter::AArenaCharacter(const FObjectInitializer& ObjectInitializer)
 	MD3BodyComponent->SetupAttachment(GetCapsuleComponent());
 }
 
+void AArenaCharacter::CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult)
+{
+	Super::CalcCamera(DeltaTime, OutResult);
+	// First-person primitives are compressed to one tenth of their world depth.
+	// Keep their rear faces in front of the near plane, including at wide FOVs.
+	OutResult.PerspectiveNearClipPlane = 0.5f;
+}
+
 void AArenaCharacter::BeginPlay()
 {
 	Super::BeginPlay();
 	WeaponComponent->OnCurrentWeaponChanged.AddUObject(this, &AArenaCharacter::RefreshWeaponMeshes);
 	RefreshWeaponMeshes();
+}
+
+void AArenaCharacter::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	if (!HasAuthority() || !bDead || bGibbed) return;
+
+	// Keep corpse motion separate from the living character controller. Queries
+	// hit the arena and movers, while the dead pawn never blocks players or shots.
+	// Use blocking responses to the pawn channel, so pickup/flag overlap
+	// volumes cannot become invisible shelves underneath a falling corpse.
+	FCollisionResponseParams Responses;
+	Responses.CollisionResponse.SetAllChannels(ECR_Ignore);
+	Responses.CollisionResponse.SetResponse(ECC_WorldStatic, ECR_Block);
+	Responses.CollisionResponse.SetResponse(ECC_WorldDynamic, ECR_Block);
+	FCollisionQueryParams Query(SCENE_QUERY_STAT(ArenaCorpseFall), false, this);
+	const float Radius = GetCapsuleComponent()->GetScaledCapsuleRadius();
+	const float HalfHeight = GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+	const FCollisionShape Shape = FCollisionShape::MakeCapsule(Radius, HalfHeight);
+	float Remaining = FMath::Min(DeltaSeconds, 0.1f);
+	while (Remaining > SMALL_NUMBER)
+	{
+		const float Step = FMath::Min(Remaining, 1.0f / 60.0f);
+		Remaining -= Step;
+		CorpseVelocity.Z += GetCharacterMovement()->GetGravityZ() * Step;
+		const FVector Start = GetActorLocation();
+		const FVector Delta = CorpseVelocity * Step;
+		FHitResult Hit;
+		if (GetWorld()->SweepSingleByChannel(Hit, Start, Start + Delta, FQuat::Identity, ECC_Pawn, Shape, Query, Responses))
+		{
+			SetActorLocation(Start + Delta * Hit.Time);
+			if (Hit.ImpactNormal.Z >= 0.5f)
+			{
+				const FQuat Slope = FQuat::FindBetweenNormals(FVector::UpVector, Hit.ImpactNormal);
+				SetActorLocation(Hit.ImpactPoint + Hit.ImpactNormal * HalfHeight);
+				SetActorRotation(Slope * FRotator(0.0f, GetActorRotation().Yaw, 0.0f).Quaternion());
+				CorpseVelocity = FVector::ZeroVector;
+				SetActorTickEnabled(false);
+				ForceNetUpdate();
+				break;
+			}
+			CorpseVelocity = FVector::VectorPlaneProject(CorpseVelocity, Hit.ImpactNormal);
+		}
+		else SetActorLocation(Start + Delta);
+	}
 }
 
 void AArenaCharacter::RefreshWeaponMeshes()
@@ -383,12 +445,13 @@ void AArenaCharacter::OnRep_Dead()
 
 void AArenaCharacter::PlayDeathEffects()
 {
+	CorpseVelocity = GetVelocity();
 	GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	GetCharacterMovement()->StopMovementImmediately();
 	GetCharacterMovement()->DisableMovement();
 
 	// View model goes away; the hand weapon stays on the corpse for everyone.
-	FirstPersonWeaponMesh->SetHiddenInGame(true);
+	FirstPersonWeaponMesh->SetHiddenInGame(true, true);
 	ThirdPersonWeaponMesh->SetOwnerNoSee(false);
 
 	if (MD3BodyComponent->HasValidModel())
@@ -396,6 +459,7 @@ void AArenaCharacter::PlayDeathEffects()
 		// Q3 death anims (BOTH_DEATH1-3 + DEAD hold) replace ragdoll for MD3 pawns.
 		MD3BodyComponent->SetFirstPersonHidden(false); // Q3 death cam: you see your own corpse
 		MD3BodyComponent->NotifyDeath(DeathVariant, bGibbed);
+		SetActorTickEnabled(HasAuthority() && !bGibbed);
 		return;
 	}
 
@@ -432,6 +496,8 @@ void AArenaCharacter::OnRep_PlayerState()
 
 void AArenaCharacter::RefreshCharacterModel()
 {
+	// PlayerState can change models during the corpse lifetime; keep its death pose.
+	if (bDead) return;
 	const AArenaPlayerState* ArenaPS = GetPlayerState<AArenaPlayerState>();
 	if (!ArenaPS || !MD3BodyComponent)
 	{

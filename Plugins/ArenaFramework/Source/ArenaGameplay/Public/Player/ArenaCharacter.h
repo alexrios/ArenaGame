@@ -59,7 +59,9 @@ public:
 	// settings screen.
 	void ApplyUserSettings();
 
+	virtual void CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult) override;
 	virtual void BeginPlay() override;
+	virtual void Tick(float DeltaSeconds) override;
 
 	// Fire feedback: owner plays immediately (predicted); server multicasts to remotes.
 	void PlayFireEffects();
@@ -102,6 +104,8 @@ protected:
 
 	UPROPERTY(ReplicatedUsing = OnRep_Dead)
 	bool bDead = false;
+
+	FVector CorpseVelocity = FVector::ZeroVector;
 
 	// Overkill death (health <= -40): the ragdoll launches instead of crumpling.
 	UPROPERTY(Replicated)

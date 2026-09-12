@@ -6,6 +6,7 @@
 #include "ArenaGameHUD.generated.h"
 
 class UUserWidget;
+class UArenaScoreboardPanelWidget;
 
 /**
  * Match HUD: the canvas debug HUD plus the UMG flow overlays - Escape (or P
@@ -39,6 +40,13 @@ protected:
 	void EnsureInputBound();
 	void SetMenuInput(bool bMenuOpen, UUserWidget* Focus);
 	void UpdateEndGameScreen();
+	void UpdateScoreboard();
+	void ScoreboardPageUp();
+	void ScoreboardPageDown();
+	virtual void DrawScoreboard() override; // UMG owns the table
+
+	UPROPERTY(Transient)
+	TObjectPtr<UArenaScoreboardPanelWidget> Scoreboard;
 
 	bool bInputBound = false;
 

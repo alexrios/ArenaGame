@@ -5,6 +5,7 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
+#include "Engine/SkinnedAssetCommon.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/StaticMeshActor.h"
 #include "Animation/MorphTarget.h"
@@ -39,21 +40,20 @@ UArenaMD3BodyComponent::UArenaMD3BodyComponent()
 	LowerComp->SetupAttachment(this);
 	LowerComp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	LowerComp->SetCastShadow(true);
-	// We drive morph weights straight from C++ every tick (no AnimBP), bypassing
-	// the pose-refresh path UE's "only tick when rendered" throttling assumes.
-	// Left at the default (OnlyTickPoseWhenRendered), a component that goes even
-	// one frame without being counted "recently rendered" (guaranteed at spawn,
-	// and easy to hit from camera-frustum edge cases) desyncs the GPU morph
-	// target double-buffer from our per-tick ClearMorphTargets/SetMorphTarget
-	// calls, crashing the render thread (SkeletalRenderGPUSkin.cpp:336,
-	// "Assertion failed: Index == 1" in FMorphVertexBufferPool::GetReadingIndex).
+	// Morph weights are authored here before the mesh pose refresh, even offscreen.
+	// Skin Cache must also be enabled in renderer settings: it avoids the legacy
+	// morph double-buffer path that asserted during the visual audit.
 	LowerComp->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
+	LowerComp->SkinCacheUsage.Add(ESkinCacheUsage::Enabled);
+	LowerComp->AddTickPrerequisiteComponent(this);
 
 	UpperComp = CreateDefaultSubobject<USkeletalMeshComponent>(TEXT("MD3Upper"));
 	UpperComp->SetupAttachment(LowerComp);
 	UpperComp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	UpperComp->SetCastShadow(true);
 	UpperComp->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
+	UpperComp->SkinCacheUsage.Add(ESkinCacheUsage::Enabled);
+	UpperComp->AddTickPrerequisiteComponent(this);
 
 	HeadComp = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("MD3Head"));
 	HeadComp->SetupAttachment(UpperComp);
@@ -71,6 +71,7 @@ void UArenaMD3BodyComponent::BeginPlay()
 	if (const ACharacter* OwnerCharacter = Cast<ACharacter>(GetOwner()))
 	{
 		CachedMovement = Cast<UArenaCharacterMovementComponent>(OwnerCharacter->GetCharacterMovement());
+		if (CachedMovement.IsValid()) AddTickPrerequisiteComponent(CachedMovement.Get());
 	}
 
 	// Cosmetic only - nothing here has gameplay effect, so dedicated servers
@@ -83,6 +84,11 @@ void UArenaMD3BodyComponent::BeginPlay()
 
 void UArenaMD3BodyComponent::SetModel(UArenaPlayerModelData* NewModelData)
 {
+	// A new mesh must never inherit morph names/weights or motion history from the previous model.
+	LowerComp->ClearMorphTargets();
+	UpperComp->ClearMorphTargets();
+	LowerComp->ClearMotionVector();
+	UpperComp->ClearMotionVector();
 	ModelData = NewModelData;
 	if (!ModelData)
 	{
@@ -99,6 +105,11 @@ void UArenaMD3BodyComponent::SetModel(UArenaPlayerModelData* NewModelData)
 	LegsSeq = FArenaMD3Sequencer();
 	TorsoSeq = FArenaMD3Sequencer();
 	LastLegsFrameA = -1;
+	bDead = false;
+	AimPitch = 0.0f;
+	LowerComp->SetVisibility(true);
+	UpperComp->SetVisibility(true);
+	HeadComp->SetVisibility(true);
 	TorsoOverrideEndTime = -1.0f;
 
 	RefreshSkinVariant();
@@ -480,6 +491,18 @@ void UArenaMD3BodyComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 	ApplyMorphs(UpperComp, TorsoA, TorsoB, TorsoAlpha);
 
 	ApplyTagTransform(UpperComp, ModelData->TagTorso, LegsA, LegsB, LegsAlpha);
+	// Rotate the assembled upper body around the waist in the pawn's local frame.
+	// GetBaseAimRotation includes RemoteViewPitch for simulated proxies.
+	if (!bDead)
+	{
+		if (const APawn* Pawn = Cast<APawn>(GetOwner()))
+		{
+			const float Target = FMath::Clamp(FRotator::NormalizeAxis(Pawn->GetBaseAimRotation().Pitch), -80.0f, 80.0f);
+			AimPitch = FMath::FInterpTo(AimPitch, Target, DeltaTime, 18.0f);
+			const FQuat Tilt = FRotator(AimPitch, 0.0f, 0.0f).Quaternion();
+			UpperComp->SetRelativeRotation(Tilt * UpperComp->GetRelativeRotation().Quaternion());
+		}
+	}
 	ApplyTagTransform(HeadComp, ModelData->TagHead, TorsoA, TorsoB, TorsoAlpha);
 	// Weapon meshes already use game-world units. Some MD3 weapon tags carry
 	// exporter scale (up to 4.6x), which must not enlarge the held weapon.

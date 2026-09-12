@@ -430,7 +430,10 @@ def remap_lightmap_uv(face_lm_index, uv, atlas_info):
     gutter = atlas_info.get('gutter', 0)
     if face_lm_index is None or face_lm_index < 0 or atlas_info['cols'] == 0:
         bx, by, bw, bh = atlas_info['white_block']
-        u, v = uv
+        # LIGHTMAP_NONE/BY_VERTEX UVs contain compiler sentinels, not normalized
+        # coordinates (oa_bases3 liquids include U=866). Sample one white texel.
+        return ((bx + bw * 0.5) / atlas_info['atlas_w'],
+                (by + bh * 0.5) / atlas_info['atlas_h'])
     else:
         col = face_lm_index % atlas_info['cols']
         row = face_lm_index // atlas_info['cols']

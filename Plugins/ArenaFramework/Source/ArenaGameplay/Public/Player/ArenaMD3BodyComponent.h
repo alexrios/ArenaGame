@@ -183,6 +183,7 @@ protected:
 
 	int32 TeamId = -1;
 	bool bDead = false;
+	float AimPitch = 0.0f;
 	bool bFirstPersonHidden = false;
 
 	// Pain-vocal spam guard (Q3-style: rapid machine-gun hits shouldn't

@@ -31,7 +31,8 @@ protected:
 	void DrawStatusCluster(const APawn* Pawn);
 	void DrawMatchInfo();
 	void DrawKillFeed();
-	void DrawScoreboard();
+	FString FitHudText(const FString& Text, float Width, float Size) const;
+	virtual void DrawScoreboard();
 	void DrawResults();
 
 	void DrawHudLabel(const FString& Text, float X, float Y, float Size, const FLinearColor& Color, bool bCenter = false);

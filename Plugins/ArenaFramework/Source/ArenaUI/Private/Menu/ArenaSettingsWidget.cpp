@@ -487,10 +487,10 @@ void UArenaSettingsWidget::RefreshPortraitPreview(const FString& ModelKey)
 	}
 	const FString Name = FString::Printf(TEXT("T_Portrait_%s"), *CapitalizeModel(ModelKey));
 	const FString Path = FString::Printf(TEXT("/Game/Arena/OA/UI/Portraits/%s.%s"), *Name, *Name);
-	if (UTexture2D* Portrait = Cast<UTexture2D>(FSoftObjectPath(Path).TryLoad()))
-	{
-		PortraitImage->SetBrushFromTexture(Portrait);
-	}
+	UTexture2D* Portrait = Cast<UTexture2D>(FSoftObjectPath(Path).TryLoad());
+	// Clear the previous model's portrait when an optional asset is missing.
+	PortraitImage->SetBrushFromTexture(Portrait);
+	PortraitImage->SetColorAndOpacity(Portrait ? FLinearColor::White : FLinearColor::Transparent);
 }
 
 void UArenaSettingsWidget::ApplyToPawn()

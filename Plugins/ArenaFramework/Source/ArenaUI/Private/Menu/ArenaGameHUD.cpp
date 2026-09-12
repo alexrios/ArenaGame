@@ -6,6 +6,7 @@
 #include "Components/InputComponent.h"
 #include "GameFramework/GameMode.h"
 #include "Menu/ArenaEndGameWidget.h"
+#include "Menu/ArenaScoreboardWidget.h"
 #include "Menu/ArenaPauseMenuWidget.h"
 #include "Modes/ArenaGameState.h"
 
@@ -30,6 +31,7 @@ void AArenaGameHUD::DrawHUD()
 {
 	EnsureInputBound();
 	UpdateEndGameScreen();
+	UpdateScoreboard();
 	Super::DrawHUD();
 }
 
@@ -42,6 +44,8 @@ void AArenaGameHUD::EnsureInputBound()
 	}
 	PC->InputComponent->BindKey(EKeys::Escape, IE_Pressed, this, &AArenaGameHUD::TogglePauseMenu);
 	PC->InputComponent->BindKey(EKeys::P, IE_Pressed, this, &AArenaGameHUD::TogglePauseMenu);
+	PC->InputComponent->BindKey(EKeys::PageUp, IE_Pressed, this, &AArenaGameHUD::ScoreboardPageUp);
+	PC->InputComponent->BindKey(EKeys::PageDown, IE_Pressed, this, &AArenaGameHUD::ScoreboardPageDown);
 	bInputBound = true;
 }
 
@@ -136,4 +140,34 @@ void AArenaGameHUD::SetMenuInput(bool bMenuOpen, UUserWidget* Focus)
 	{
 		PC->SetInputMode(FInputModeGameOnly());
 	}
+}
+
+void AArenaGameHUD::DrawScoreboard()
+{
+	// Both scoreboard presentations use UArenaScoreboardWidget, never a canvas copy.
+}
+
+void AArenaGameHUD::UpdateScoreboard()
+{
+	const bool bWanted = bShowScoreboard && !EndGameScreen && !PauseMenu && !ActiveSettings;
+	if (bWanted && !Scoreboard)
+	{
+		Scoreboard = CreateWidget<UArenaScoreboardPanelWidget>(GetOwningPlayerController(), UArenaScoreboardPanelWidget::StaticClass());
+		if (Scoreboard) Scoreboard->AddToViewport(5);
+	}
+	else if (!bWanted && Scoreboard)
+	{
+		Scoreboard->RemoveFromParent();
+		Scoreboard = nullptr;
+	}
+}
+
+void AArenaGameHUD::ScoreboardPageUp()
+{
+	if (Scoreboard) Scoreboard->ScrollRows(-1);
+}
+
+void AArenaGameHUD::ScoreboardPageDown()
+{
+	if (Scoreboard) Scoreboard->ScrollRows(1);
 }
