@@ -351,7 +351,9 @@ def repair_menu(materials=None):
             comp.set_morph_target(f'frame_{frame:04d}', 1)
         upper.set_relative_transform(data.get_editor_property('tag_torso').get_editor_property('frames')[idle], False, True)
         head.set_relative_transform(data.get_editor_property('tag_head').get_editor_property('frames')[stand], False, True)
-        body.get_weapon_attach().set_relative_transform(data.get_editor_property('tag_weapon').get_editor_property('frames')[stand], False, True)
+        weapon_pose = data.get_editor_property('tag_weapon').get_editor_property('frames')[stand].copy()
+        weapon_pose.scale3d = unreal.Vector(1, 1, 1)  # Match the runtime's weapon-only scale normalization.
+        body.get_weapon_attach().set_relative_transform(weapon_pose, False, True)
     camera = spawn(unreal.CameraActor, 'MenuCamera', (950, 0, 270))
     camera.set_editor_property('tags', ['ArenaMenuCamera'])
     rotation = unreal.MathLibrary.find_look_at_rotation(camera.get_actor_location(), unreal.Vector(0, 0, 105))

@@ -362,7 +362,7 @@ void UArenaMD3BodyComponent::ApplyMorphs(USkeletalMeshComponent* Comp, int32 Fra
 	}
 }
 
-void UArenaMD3BodyComponent::ApplyTagTransform(USceneComponent* Child, const FArenaMD3TagTrack& Track, int32 FrameA, int32 FrameB, float Alpha) const
+void UArenaMD3BodyComponent::ApplyTagTransform(USceneComponent* Child, const FArenaMD3TagTrack& Track, int32 FrameA, int32 FrameB, float Alpha, bool bApplyTagScale) const
 {
 	if (!Child || Track.Frames.Num() == 0)
 	{
@@ -373,6 +373,10 @@ void UArenaMD3BodyComponent::ApplyTagTransform(USceneComponent* Child, const FAr
 
 	FTransform Result = A;
 	Result.Blend(A, B, Alpha);
+	if (!bApplyTagScale)
+	{
+		Result.SetScale3D(FVector::OneVector);
+	}
 	Child->SetRelativeTransform(Result);
 }
 
@@ -477,7 +481,10 @@ void UArenaMD3BodyComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 
 	ApplyTagTransform(UpperComp, ModelData->TagTorso, LegsA, LegsB, LegsAlpha);
 	ApplyTagTransform(HeadComp, ModelData->TagHead, TorsoA, TorsoB, TorsoAlpha);
-	ApplyTagTransform(WeaponAttachComp, ModelData->TagWeapon, TorsoA, TorsoB, TorsoAlpha);
+	// Weapon meshes already use game-world units. Some MD3 weapon tags carry
+	// exporter scale (up to 4.6x), which must not enlarge the held weapon.
+	// Torso/head tags still need their authored scale to assemble the body.
+	ApplyTagTransform(WeaponAttachComp, ModelData->TagWeapon, TorsoA, TorsoB, TorsoAlpha, false);
 
 	// Footsteps at the half-cycle boundary of WALK/RUN/BACK/WALKCR (Q3
 	// approximation: two footfalls per full animation cycle).

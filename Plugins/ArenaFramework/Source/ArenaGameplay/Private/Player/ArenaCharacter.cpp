@@ -140,7 +140,7 @@ void AArenaCharacter::RefreshWeaponMeshes()
 
 	const bool bChanged = FirstPersonWeaponMesh->GetStaticMesh() != HandMesh;
 	FirstPersonWeaponMesh->SetStaticMesh(HandMesh);
-	ThirdPersonWeaponMesh->SetStaticMesh(HandMesh);
+	ThirdPersonWeaponMesh->SetStaticMesh(WorldMesh);
 	FirstPersonFlashMesh->SetStaticMesh(FlashMesh);
 	FirstPersonBarrelMesh->SetStaticMesh(BarrelMesh);
 	ThirdPersonFlashMesh->SetStaticMesh(FlashMesh);
@@ -153,6 +153,7 @@ void AArenaCharacter::RefreshWeaponMeshes()
 	const FVector FirstPersonBasePose = FirstPersonWeaponOffset + ViewModelOffsetAdjust;
 	FirstPersonWeaponMesh->SetRelativeLocation(FirstPersonBasePose);
 	FirstPersonWeaponMesh->SetRelativeScale3D(FVector(FirstPersonWeaponScale));
+	ThirdPersonWeaponMesh->SetRelativeScale3D(FVector::OneVector);
 	if (MD3BodyComponent->HasValidModel())
 	{
 		// Attached to the MD3 body's tag_weapon attach point (RefreshCharacterModel)
@@ -457,7 +458,7 @@ void AArenaCharacter::RefreshCharacterModel()
 
 	// tag_weapon now lives on the MD3 body, not the Manny skeleton's hand_r socket.
 	ThirdPersonWeaponMesh->AttachToComponent(MD3BodyComponent->GetWeaponAttach(),
-		FAttachmentTransformRules::SnapToTargetNotIncludingScale);
+		FAttachmentTransformRules::SnapToTargetIncludingScale);
 	ThirdPersonWeaponMesh->SetRelativeLocationAndRotation(FVector::ZeroVector, FRotator::ZeroRotator);
 }
 

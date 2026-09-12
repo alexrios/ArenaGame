@@ -59,12 +59,14 @@ for index, entry in enumerate(manifest['players']):
         comp.set_morph_target(f'frame_{frame:04d}', 1.0)
     upper.set_relative_transform(data.get_editor_property('tag_torso').get_editor_property('frames')[idle], False, True)
     head.set_relative_transform(data.get_editor_property('tag_head').get_editor_property('frames')[stand], False, True)
-    body.get_weapon_attach().set_relative_transform(data.get_editor_property('tag_weapon').get_editor_property('frames')[stand], False, True)
+    weapon_pose = data.get_editor_property('tag_weapon').get_editor_property('frames')[stand].copy()
+    weapon_pose.scale3d = unreal.Vector(1, 1, 1)  # Match the runtime's weapon-only scale normalization.
+    body.get_weapon_attach().set_relative_transform(weapon_pose, False, True)
     weapon = actor.get_editor_property('third_person_weapon_mesh')
     weapon_path = '/Game/Arena/OA/Weapons/SM_W_Machinegun'
     if eal.does_asset_exist(weapon_path):
         weapon.set_static_mesh(unreal.load_asset(weapon_path))
-        weapon.attach_to_component(body.get_weapon_attach(), 'None', unreal.AttachmentRule.SNAP_TO_TARGET, unreal.AttachmentRule.SNAP_TO_TARGET, unreal.AttachmentRule.KEEP_WORLD, False)
+        weapon.attach_to_component(body.get_weapon_attach(), 'None', unreal.AttachmentRule.SNAP_TO_TARGET, unreal.AttachmentRule.SNAP_TO_TARGET, unreal.AttachmentRule.SNAP_TO_TARGET, False)
     label = spawn(unreal.TextRenderActor, model + '_Label', (x + 70, y - 65, 5), unreal.Rotator(0, 0, 0))
     label.text_render.set_text(model.upper())
     label.text_render.set_world_size(14)

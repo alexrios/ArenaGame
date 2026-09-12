@@ -149,7 +149,7 @@ protected:
 
 	void TickSequencers(float DeltaTime);
 	void ApplyMorphs(USkeletalMeshComponent* Comp, int32 FrameA, int32 FrameB, float Alpha);
-	void ApplyTagTransform(USceneComponent* Child, const FArenaMD3TagTrack& Track, int32 FrameA, int32 FrameB, float Alpha) const;
+	void ApplyTagTransform(USceneComponent* Child, const FArenaMD3TagTrack& Track, int32 FrameA, int32 FrameB, float Alpha, bool bApplyTagScale = true) const;
 	void RefreshSkinVariant();
 
 	// P2: hurls ~8 SM_Gib_* meshes outward with physics + a splat sound.
