@@ -14,6 +14,7 @@
 #include "GameFramework/ProjectileMovementComponent.h"
 #include "Net/UnrealNetwork.h"
 #include "Kismet/GameplayStatics.h"
+#include "Audio/ArenaAudio.h"
 #include "Player/ArenaCharacter.h"
 #include "Sound/SoundBase.h"
 #include "TimerManager.h"
@@ -219,6 +220,6 @@ void AArenaProjectile::MulticastExplodeFX_Implementation(FVector Location, uint8
 		WeaponSlot == 8 ? 24.0f : 100.0f, WeaponSlot == 8 ? 0.22f : 0.45f);
 	if (USoundBase* Sound = ExplosionSound.LoadSynchronous())
 	{
-		UGameplayStatics::PlaySoundAtLocation(this, Sound, Location);
+		ArenaAudio::PlayWorld(this, Sound, Location, EArenaSoundRange::Weapon);
 	}
 }

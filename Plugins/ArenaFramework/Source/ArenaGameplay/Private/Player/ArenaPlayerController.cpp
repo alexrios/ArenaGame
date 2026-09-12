@@ -61,7 +61,8 @@ void AArenaPlayerController::PlayRandomMusicTrack()
 	const FString Path = FString::Printf(TEXT("/Game/Arena/OA/Music/%s.%s"), Track, Track);
 	if (USoundBase* Music = Cast<USoundBase>(FSoftObjectPath(Path).TryLoad()))
 	{
-		MusicComponent = UGameplayStatics::SpawnSound2D(this, Music, 0.5f);
+		const UArenaGameUserSettings* Settings = UArenaGameUserSettings::Get();
+		MusicComponent = UGameplayStatics::SpawnSound2D(this, Music, Settings ? Settings->MusicVolume : 0.25f);
 		if (MusicComponent)
 		{
 			MusicComponent->OnAudioFinished.AddDynamic(this, &AArenaPlayerController::PlayRandomMusicTrack);
@@ -84,4 +85,10 @@ void AArenaPlayerController::ServerSetCharacterModel_Implementation(FName ModelN
 	{
 		ArenaPS->SetCharacterModel(ModelName);
 	}
+}
+
+void AArenaPlayerController::ApplyAudioSettings()
+{
+    if (MusicComponent)
+        if (const UArenaGameUserSettings* Settings = UArenaGameUserSettings::Get()) MusicComponent->SetVolumeMultiplier(Settings->MusicVolume);
 }

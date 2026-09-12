@@ -4,13 +4,17 @@
 
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/CapsuleComponent.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/SkinnedAssetCommon.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/StaticMeshActor.h"
 #include "Animation/MorphTarget.h"
+#include "Animation/AnimSequence.h"
+#include "Player/ArenaRigAnimInstance.h"
 #include "GameFramework/Character.h"
 #include "Kismet/GameplayStatics.h"
+#include "Audio/ArenaAudio.h"
 #include "Movement/ArenaCharacterMovementComponent.h"
 #include "Sound/SoundBase.h"
 
@@ -35,6 +39,13 @@ UArenaMD3BodyComponent::UArenaMD3BodyComponent()
 {
 	PrimaryComponentTick.bCanEverTick = true;
 	SetIsReplicatedByDefault(false); // purely cosmetic, derived from already-replicated movement/state
+
+	RigComp = CreateDefaultSubobject<USkeletalMeshComponent>(TEXT("ArenaRig"));
+	RigComp->SetupAttachment(this);
+	RigComp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	RigComp->SetCastShadow(true);
+	RigComp->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::OnlyTickPoseWhenRendered;
+	RigComp->AddTickPrerequisiteComponent(this);
 
 	LowerComp = CreateDefaultSubobject<USkeletalMeshComponent>(TEXT("MD3Lower"));
 	LowerComp->SetupAttachment(this);
@@ -89,6 +100,9 @@ void UArenaMD3BodyComponent::SetModel(UArenaPlayerModelData* NewModelData)
 	UpperComp->ClearMorphTargets();
 	LowerComp->ClearMotionVector();
 	UpperComp->ClearMotionVector();
+	RigComp->SetSkeletalMesh(nullptr);
+	RigComp->SetAnimInstanceClass(nullptr);
+	WeaponAttachComp->AttachToComponent(UpperComp, FAttachmentTransformRules::KeepRelativeTransform);
 	ModelData = NewModelData;
 	if (!ModelData)
 	{
@@ -98,10 +112,36 @@ void UArenaMD3BodyComponent::SetModel(UArenaPlayerModelData* NewModelData)
 		return;
 	}
 
-	LowerComp->SetSkeletalMesh(ModelData->LowerMesh.LoadSynchronous());
-	UpperComp->SetSkeletalMesh(ModelData->UpperMesh.LoadSynchronous());
-	HeadComp->SetStaticMesh(ModelData->HeadMesh.LoadSynchronous());
+	LowerComp->SetSkeletalMesh(nullptr);
+	UpperComp->SetSkeletalMesh(nullptr);
+	HeadComp->SetStaticMesh(nullptr);
 
+	if (USkeletalMesh* RigMesh = ModelData->RiggedMesh.LoadSynchronous())
+	{
+		UAnimSequence* LowerAnim = ModelData->LowerBoneAnimation.LoadSynchronous();
+		UAnimSequence* UpperAnim = ModelData->UpperBoneAnimation.LoadSynchronous();
+		if (LowerAnim && UpperAnim)
+		{
+			RigComp->SetSkeletalMesh(RigMesh);
+			RigComp->SetAnimInstanceClass(UArenaRigAnimInstance::StaticClass());
+			if (auto* Rig = Cast<UArenaRigAnimInstance>(RigComp->GetAnimInstance()))
+			{
+				Rig->LowerAnimation = LowerAnim; Rig->UpperAnimation = UpperAnim;
+			}
+			LowerComp->SetSkeletalMesh(nullptr); UpperComp->SetSkeletalMesh(nullptr); HeadComp->SetStaticMesh(nullptr);
+			WeaponAttachComp->AttachToComponent(RigComp, FAttachmentTransformRules::SnapToTargetNotIncludingScale, TEXT("hand_r"));
+			WeaponAttachComp->SetRelativeTransform(FTransform::Identity);
+		}
+	}
+	if (!RigComp->GetSkeletalMeshAsset())
+	{
+		LowerComp->SetSkeletalMesh(ModelData->LowerMesh.LoadSynchronous());
+		UpperComp->SetSkeletalMesh(ModelData->UpperMesh.LoadSynchronous());
+		HeadComp->SetStaticMesh(ModelData->HeadMesh.LoadSynchronous());
+	}
+	RigComp->SetRelativeLocation(FVector(0,0,ModelData->RigGroundOffset));
+	RigComp->SetVisibility(true);
+	RigComp->SetOwnerNoSee(bFirstPersonHidden);
 	LegsSeq = FArenaMD3Sequencer();
 	TorsoSeq = FArenaMD3Sequencer();
 	LastLegsFrameA = -1;
@@ -136,6 +176,12 @@ void UArenaMD3BodyComponent::RefreshSkinVariant()
 	if (!Variant)
 	{
 		return;
+	}
+	if (RigComp->GetSkeletalMeshAsset())
+	{
+		int32 Slot = 0;
+		for (const auto* Materials : { &Variant->LowerMaterials, &Variant->UpperMaterials, &Variant->HeadMaterials })
+			for (UMaterialInterface* Material : *Materials) RigComp->SetMaterial(Slot++, Material);
 	}
 	for (int32 i = 0; i < Variant->LowerMaterials.Num(); ++i)
 	{
@@ -189,12 +235,13 @@ void UArenaMD3BodyComponent::NotifyDeath(uint8 DeathVariant, bool bGibbed)
 			*Model, *Model, Variant, *Model, Variant);
 		if (USoundBase* Sound = Cast<USoundBase>(FSoftObjectPath(Path).TryLoad()))
 		{
-			UGameplayStatics::PlaySoundAtLocation(this, Sound, GetOwner()->GetActorLocation());
+			ArenaAudio::PlayWorld(this, Sound, GetOwner()->GetActorLocation());
 		}
 	}
 
 	if (bGibbed)
 	{
+		RigComp->SetVisibility(false, true);
 		LowerComp->SetVisibility(false, true);
 		UpperComp->SetVisibility(false, true);
 		HeadComp->SetVisibility(false, true);
@@ -261,7 +308,7 @@ void UArenaMD3BodyComponent::SpawnGibs() const
 	static const FSoftObjectPath GibSplatSoundPath(TEXT("/Game/Arena/OA/Sounds/Footsteps/S_GibSplat.S_GibSplat"));
 	if (USoundBase* Sound = Cast<USoundBase>(GibSplatSoundPath.TryLoad()))
 	{
-		UGameplayStatics::PlaySoundAtLocation(World, Sound, Origin);
+		ArenaAudio::PlayWorld(World, Sound, Origin);
 	}
 
 	UE_LOG(LogTemp, Log, TEXT("[Arena] gibbed: spawned %d/%d debris pieces for %s"),
@@ -271,6 +318,7 @@ void UArenaMD3BodyComponent::SpawnGibs() const
 void UArenaMD3BodyComponent::SetFirstPersonHidden(bool bHidden)
 {
 	bFirstPersonHidden = bHidden;
+	RigComp->SetOwnerNoSee(bHidden);
 	LowerComp->SetOwnerNoSee(bHidden);
 	UpperComp->SetOwnerNoSee(bHidden);
 	HeadComp->SetOwnerNoSee(bHidden);
@@ -403,7 +451,7 @@ void UArenaMD3BodyComponent::PlayFootstep()
 		*FootstepClass, Variant, *FootstepClass, Variant);
 	if (USoundBase* Sound = Cast<USoundBase>(FSoftObjectPath(Path).TryLoad()))
 	{
-		UGameplayStatics::PlaySoundAtLocation(this, Sound, GetOwner()->GetActorLocation());
+		ArenaAudio::PlayWorld(this, Sound, GetOwner()->GetActorLocation(), EArenaSoundRange::Footstep);
 	}
 }
 
@@ -429,7 +477,7 @@ void UArenaMD3BodyComponent::NotifyPain(float HealthFraction)
 		*Model, *Model, Tier, *Model, Tier);
 	if (USoundBase* Sound = Cast<USoundBase>(FSoftObjectPath(Path).TryLoad()))
 	{
-		UGameplayStatics::PlaySoundAtLocation(this, Sound, GetOwner()->GetActorLocation());
+		ArenaAudio::PlayWorld(this, Sound, GetOwner()->GetActorLocation());
 	}
 }
 
@@ -487,27 +535,41 @@ void UArenaMD3BodyComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 	LegsSeq.GetFrames(LegsDef, LegsA, LegsB, LegsAlpha);
 	TorsoSeq.GetFrames(TorsoDef, TorsoA, TorsoB, TorsoAlpha);
 
-	ApplyMorphs(LowerComp, LegsA, LegsB, LegsAlpha);
-	ApplyMorphs(UpperComp, TorsoA, TorsoB, TorsoAlpha);
-
-	ApplyTagTransform(UpperComp, ModelData->TagTorso, LegsA, LegsB, LegsAlpha);
-	// Rotate the assembled upper body around the waist in the pawn's local frame.
-	// GetBaseAimRotation includes RemoteViewPitch for simulated proxies.
 	if (!bDead)
 	{
 		if (const APawn* Pawn = Cast<APawn>(GetOwner()))
 		{
 			const float Target = FMath::Clamp(FRotator::NormalizeAxis(Pawn->GetBaseAimRotation().Pitch), -80.0f, 80.0f);
 			AimPitch = FMath::FInterpTo(AimPitch, Target, DeltaTime, 18.0f);
-			const FQuat Tilt = FRotator(AimPitch, 0.0f, 0.0f).Quaternion();
-			UpperComp->SetRelativeRotation(Tilt * UpperComp->GetRelativeRotation().Quaternion());
 		}
 	}
-	ApplyTagTransform(HeadComp, ModelData->TagHead, TorsoA, TorsoB, TorsoAlpha);
-	// Weapon meshes already use game-world units. Some MD3 weapon tags carry
-	// exporter scale (up to 4.6x), which must not enlarge the held weapon.
-	// Torso/head tags still need their authored scale to assemble the body.
-	ApplyTagTransform(WeaponAttachComp, ModelData->TagWeapon, TorsoA, TorsoB, TorsoAlpha, false);
+	if (auto* Rig = Cast<UArenaRigAnimInstance>(RigComp->GetAnimInstance()))
+	{
+		float GroundOffset=ModelData->RigGroundOffset;
+		const auto* Character=Cast<ACharacter>(GetOwner());
+		if (!bDead && Character && CachedMovement.IsValid() && CachedMovement->IsMovingOnGround()
+			&& ModelData->RigFootHeights.IsValidIndex(LegsA) && ModelData->RigFootHeights.IsValidIndex(LegsB))
+		{
+			const float Sole=FMath::Lerp(ModelData->RigFootHeights[LegsA],ModelData->RigFootHeights[LegsB],LegsAlpha);
+			// Native CMC lifts CharacterMesh0 during crouch, preserving the standing origin.
+			const ACharacter* Defaults=Character->GetClass()->GetDefaultObject<ACharacter>();
+			GroundOffset=-Defaults->GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight()-Sole;
+		}
+		RigComp->SetRelativeLocation(FVector(0,0,GroundOffset));
+		Rig->LowerA=LegsA; Rig->LowerB=LegsB; Rig->LowerAlpha=LegsAlpha;
+		Rig->UpperA=TorsoA; Rig->UpperB=TorsoB; Rig->UpperAlpha=TorsoAlpha;
+		Rig->LowerState=int32(LegsSeq.Anim); Rig->UpperState=int32(TorsoSeq.Anim);
+		Rig->AimPitch=bDead ? 0.f : AimPitch;
+	}
+	else
+	{
+		ApplyMorphs(LowerComp, LegsA, LegsB, LegsAlpha);
+		ApplyMorphs(UpperComp, TorsoA, TorsoB, TorsoAlpha);
+		ApplyTagTransform(UpperComp, ModelData->TagTorso, LegsA, LegsB, LegsAlpha);
+		if (!bDead) UpperComp->SetRelativeRotation(FRotator(AimPitch,0,0).Quaternion()*UpperComp->GetRelativeRotation().Quaternion());
+		ApplyTagTransform(HeadComp, ModelData->TagHead, TorsoA, TorsoB, TorsoAlpha);
+		ApplyTagTransform(WeaponAttachComp, ModelData->TagWeapon, TorsoA, TorsoB, TorsoAlpha, false);
+	}
 
 	// Footsteps at the half-cycle boundary of WALK/RUN/BACK/WALKCR (Q3
 	// approximation: two footfalls per full animation cycle).

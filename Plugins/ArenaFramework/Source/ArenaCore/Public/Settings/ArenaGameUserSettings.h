@@ -46,5 +46,20 @@ public:
 	UPROPERTY(Config)
 	bool bShowMovementMetrics = false;
 
+	// 0 = Competitive, 1 = Balanced, 2 = Quality. All retain the same gameplay visibility.
+	UPROPERTY(Config) int32 GraphicsPreset = 1;
+	UPROPERTY(Config) int32 AntiAliasingMethod = 4;
+	UPROPERTY(Config) bool bMotionBlur = false;
+	UPROPERTY(Config) bool bShowFrameStats = false;
+	UPROPERTY(Config) float WeaponMotionScale = 0.65f;
+	UPROPERTY(Config) float MusicVolume = 0.25f;
+	UPROPERTY(Config) int32 JumpBufferMilliseconds = 0;
+
+	void SetArenaGraphicsPreset(int32 Preset);
+	virtual void ApplyNonResolutionSettings() override;
+	virtual void ValidateSettings() override;
+    virtual void LoadSettings(bool bForceReload = false) override;
+    UPROPERTY(Config) bool bVideoModePending = false;
+    UPROPERTY(Config) int32 GraphicsSettingsVersion = 0;
 	virtual void SetToDefaults() override;
 };

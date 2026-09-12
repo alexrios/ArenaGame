@@ -33,6 +33,8 @@ public:
 	// ArenaBotSubsystem sets their PlayerState's CharacterModel directly).
 	virtual void AcknowledgePossession(APawn* P) override;
 
+	void ApplyAudioSettings();
+
 	UFUNCTION(Server, Reliable)
 	void ServerSetCharacterModel(FName ModelName);
 

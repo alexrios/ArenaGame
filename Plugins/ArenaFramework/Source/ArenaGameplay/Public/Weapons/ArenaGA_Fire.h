@@ -36,5 +36,6 @@ protected:
 	void FireProjectile(AArenaCharacter* Character, const UArenaWeaponDefinition* Weapon) const;
 
 	// Q3 CalcMuzzlePoint: eye position + 14 qu (44 uu) along aim.
-	static void GetAim(const AArenaCharacter* Character, FVector& OutStart, FVector& OutDir);
+	void GetAim(const AArenaCharacter* Character, FVector& OutStart, FVector& OutDir) const;
+	FVector ActivationAim = FVector::ForwardVector;
 };

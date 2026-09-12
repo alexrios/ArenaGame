@@ -160,6 +160,9 @@ protected:
 	UPROPERTY()
 	TObjectPtr<UArenaPlayerModelData> ModelData;
 
+	UPROPERTY(VisibleAnywhere, Category = "Arena|Rig")
+	TObjectPtr<USkeletalMeshComponent> RigComp;
+
 	UPROPERTY(VisibleAnywhere, Category = "Arena|MD3")
 	TObjectPtr<USkeletalMeshComponent> LowerComp;
 

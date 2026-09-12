@@ -10,6 +10,7 @@
 class UArenaAbilitySystemComponent;
 class UArenaCharacterMovementComponent;
 class UArenaMD3BodyComponent;
+class UArenaRewindComponent;
 class UArenaPlayerModelData;
 class UArenaViewModelComponent;
 class UArenaWeaponComponent;
@@ -59,6 +60,8 @@ public:
 	// settings screen.
 	void ApplyUserSettings();
 
+	virtual void Jump() override;
+	virtual void ClearJumpInput(float DeltaTime) override;
 	virtual void CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult) override;
 	virtual void BeginPlay() override;
 	virtual void Tick(float DeltaSeconds) override;
@@ -74,6 +77,8 @@ public:
 	void MulticastHitscanFX(int32 WeaponSlot, const TArray<FArenaShotVisual>& Shots);
 
 	FVector GetWeaponMuzzleLocation() const;
+	UArenaRewindComponent* GetRewindComponent() const { return RewindComponent; }
+	UPROPERTY(VisibleAnywhere) TObjectPtr<UArenaRewindComponent> RewindComponent;
 
 protected:
 	// Binds the PlayerState-owned ASC to this avatar.

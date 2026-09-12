@@ -14,6 +14,9 @@ UCLASS()
 class ARENAGAMEPLAY_API AArenaDebugHUD : public AHUD
 {
 	GENERATED_BODY()
+	float SmoothedFrameMs = 8.33f;
+	float TrainingPeakSpeed = 0, TrainingTakeoffSpeed = 0, TrainingLandingGain = 0;
+	bool bTrainingWasAir = false;
 
 public:
 	virtual void DrawHUD() override;

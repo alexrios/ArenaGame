@@ -31,6 +31,12 @@ public:
 protected:
 	virtual void BuildPanel(UVerticalBox* Column) override;
 	virtual void NativeDestruct() override;
+	virtual void NativeTick(const FGeometry& Geometry, float DeltaTime) override;
+	UFUNCTION() void OnApplyGraphics();
+	UFUNCTION() void OnComfortValueChanged(float Value);
+	UFUNCTION() void OnKeepDisplay();
+	UFUNCTION() void OnRevertDisplay();
+	UFUNCTION() void OnGraphicsPresetChanged(FString Item, ESelectInfo::Type Type);
 
 	// Key capture while a rebind is armed (preview: runs before child buttons).
 	virtual FReply NativeOnPreviewKeyDown(const FGeometry& InGeometry, const FKeyEvent& InKeyEvent) override;
@@ -54,6 +60,30 @@ private:
 	void BuildSliderRow(UVerticalBox* Parent, const FString& Label, float Min, float Max,
 		float Value, FName Handler, USlider*& OutSlider, UTextBlock*& OutValueText);
 	void BuildModelRow(UVerticalBox* Parent);
+	void BuildGraphicsRows(UVerticalBox* Parent);
+	void RefreshGraphicsControls();
+	UPROPERTY(Transient) TObjectPtr<UComboBoxString> GraphicsCombo;
+	UPROPERTY(Transient) TObjectPtr<UComboBoxString> ResolutionCombo;
+	UPROPERTY(Transient) TObjectPtr<UComboBoxString> WindowCombo;
+	UPROPERTY(Transient) TObjectPtr<UComboBoxString> FpsCombo;
+	UPROPERTY(Transient) TObjectPtr<UComboBoxString> AACombo;
+	UPROPERTY(Transient) TObjectPtr<UCheckBox> VSyncBox;
+	UPROPERTY(Transient) TObjectPtr<UCheckBox> BlurBox;
+	UPROPERTY(Transient) TObjectPtr<UCheckBox> FrameStatsBox;
+	UPROPERTY(Transient) TObjectPtr<USlider> ResolutionScaleSlider;
+	UPROPERTY(Transient) TObjectPtr<USlider> WeaponMotionSlider;
+	UPROPERTY(Transient) TObjectPtr<USlider> MusicVolumeSlider;
+	UPROPERTY(Transient) TObjectPtr<UComboBoxString> JumpBufferCombo;
+	UPROPERTY(Transient) TObjectPtr<UButton> KeepDisplayButton;
+	UPROPERTY(Transient) TObjectPtr<UButton> RevertDisplayButton;
+	UPROPERTY(Transient) TObjectPtr<UTextBlock> DisplayStatus;
+	UPROPERTY(Transient) TObjectPtr<UTextBlock> RenderValue;
+	UPROPERTY(Transient) TObjectPtr<UTextBlock> MotionValue;
+	UPROPERTY(Transient) TObjectPtr<UTextBlock> MusicValue;
+	UPROPERTY(Transient) TObjectPtr<UButton> ApplyGraphicsButton;
+	FIntPoint PreviousResolution;
+	int32 PreviousWindowMode = 0;
+	double DisplayConfirmDeadline = 0.0;
 	void BuildBindingRows(UVerticalBox* Parent);
 	void RefreshBindingLabels();
 

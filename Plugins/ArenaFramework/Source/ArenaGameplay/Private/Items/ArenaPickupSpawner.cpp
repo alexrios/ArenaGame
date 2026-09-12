@@ -12,6 +12,7 @@
 #include "GameFramework/Character.h"
 #include "GameplayEffect.h"
 #include "Kismet/GameplayStatics.h"
+#include "Audio/ArenaAudio.h"
 #include "Sound/SoundBase.h"
 #include "Net/UnrealNetwork.h"
 #include "Player/ArenaCharacter.h"
@@ -231,7 +232,7 @@ void AArenaPickupSpawner::OnRep_Active()
 			const TSoftObjectPtr<USoundBase>& Sound = bActive ? Item->RespawnSound : Item->PickupSound;
 			if (USoundBase* Loaded = Sound.LoadSynchronous())
 			{
-				UGameplayStatics::PlaySoundAtLocation(this, Loaded, GetActorLocation());
+				ArenaAudio::PlayWorld(this, Loaded, GetActorLocation());
 			}
 		}
 	}

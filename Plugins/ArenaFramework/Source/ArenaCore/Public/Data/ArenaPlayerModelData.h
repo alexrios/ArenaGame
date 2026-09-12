@@ -6,6 +6,7 @@
 #include "ArenaPlayerModelData.generated.h"
 
 class USkeletalMesh;
+class UAnimSequence;
 class UStaticMesh;
 class UMaterialInterface;
 class UTexture2D;
@@ -131,6 +132,24 @@ public:
 	// "m"/"f"/"n" from animation.cfg (cosmetic - pain/death voice pitch in Q3).
 	UPROPERTY(EditDefaultsOnly, Category = "Model")
 	FName Sex;
+
+	// Optional native skeletal presentation. Other models retain the MD3 path.
+	UPROPERTY(EditDefaultsOnly, Category = "Rig")
+	TSoftObjectPtr<USkeletalMesh> RiggedMesh;
+
+	// Lowest authored sole per lower-body frame; aligns the native rig with crouching capsules.
+	UPROPERTY(EditDefaultsOnly, Category = "Rig")
+	TArray<float> RigFootHeights;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Rig")
+	float RigGroundOffset = 0;
+
+
+	UPROPERTY(EditDefaultsOnly, Category = "Rig")
+	TSoftObjectPtr<UAnimSequence> LowerBoneAnimation;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Rig")
+	TSoftObjectPtr<UAnimSequence> UpperBoneAnimation;
 
 	UPROPERTY(EditDefaultsOnly, Category = "Meshes")
 	TSoftObjectPtr<USkeletalMesh> LowerMesh;

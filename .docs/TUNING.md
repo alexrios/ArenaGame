@@ -15,3 +15,7 @@ Record every movement/combat constant change here. Baseline = Q3 values converte
 | AirControlPower | — (CPM extension, not in Q3 1.32) | 0.30 | 0.30 | CPM-style air-control blend on top of PM_Accelerate; retune in the M1 human pass |
 | Capsule | 30x30x56 qu box (g_client.c:27) | R42 / HH88 | R42 / HH88 | widen toward R46 if doorways snag |
 | CrouchedHalfHeight | 40 qu crouch box (bg_pmove.c:1300) | 62.5 | 62.5 | — |
+| Jump input buffer | — | 0 ms | 0 ms default; optional 50/80/100 ms | Input convenience only; classic default preserved. A buffered press is consumed once or expires. |
+| Hitscan rewind | — | none | server-observed RTT + 50 ms visual smoothing, capped at 200 ms | Remote human shooters only; geometry always blocks and history is reset on discontinuities. |
+
+Friction/landing lockouts use simulation-time countdowns captured by FSavedMove_Arena and carried in authoritative CMC corrections. Remote bodies inherit CharacterMesh0 smoothing (50 ms location / 33 ms rotation). Shot direction travels with its GAS activation, while the server owns origins, damage and rewind limits. Movement acceleration, jump velocity, weapon damage and refire constants are unchanged.

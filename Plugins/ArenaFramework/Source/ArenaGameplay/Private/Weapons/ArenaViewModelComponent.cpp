@@ -4,6 +4,7 @@
 
 #include "Components/SceneComponent.h"
 #include "GameFramework/Character.h"
+#include "Settings/ArenaGameUserSettings.h"
 #include "GameFramework/Controller.h"
 #include "Movement/ArenaCharacterMovementComponent.h"
 
@@ -97,7 +98,7 @@ void UArenaViewModelComponent::TickComponent(float DeltaTime, ELevelTick TickTyp
 		}
 	}
 
-	if (!ViewMeshComp || !OwnerCharacter)
+	if (!ViewMeshComp || !OwnerCharacter || !OwnerCharacter->IsLocallyControlled())
 	{
 		return;
 	}
@@ -160,7 +161,9 @@ void UArenaViewModelComponent::TickComponent(float DeltaTime, ELevelTick TickTyp
 		}
 	}
 
-	const FVector Offset(0.0f, BobY, BobZ - KickAmount * KickStrengthUU * 0.5f + DropZ);
+	const UArenaGameUserSettings* Settings = UArenaGameUserSettings::Get();
+	const float Motion = Settings ? Settings->WeaponMotionScale : 0.65f;
+	const FVector Offset(0.0f, BobY * Motion, (BobZ - KickAmount * KickStrengthUU * 0.5f) * Motion + DropZ);
 	ViewMeshComp->SetRelativeLocation(BaseLocation + Offset);
-	ViewMeshComp->SetRelativeRotation(BaseRotation + SwayOffset + FRotator(-KickAmount * 4.0f, 0.0f, 0.0f));
+	ViewMeshComp->SetRelativeRotation(BaseRotation + SwayOffset * Motion + FRotator(-KickAmount * 4.0f * Motion, 0.0f, 0.0f));
 }

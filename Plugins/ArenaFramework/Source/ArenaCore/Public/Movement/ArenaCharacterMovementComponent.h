@@ -5,6 +5,14 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "ArenaCharacterMovementComponent.generated.h"
 
+/** Extra authoritative state attached to CMC corrections (never supplied by the client). */
+struct ARENACORE_API FArenaMoveResponse : FCharacterMoveResponseDataContainer
+{
+ float FrictionRemaining=0, LandingRemaining=0, SpeedMultiplier=1;
+ virtual void ServerFillResponseData(const UCharacterMovementComponent& Movement, const FClientAdjustment& Adjustment) override;
+ virtual bool Serialize(UCharacterMovementComponent& Movement, FArchive& Ar, UPackageMap* Map) override;
+};
+
 /**
  * Arena movement: CMC tuned toward Q3 conventions (1 qu = 3.125 uu).
  *
@@ -30,6 +38,13 @@ public:
 	UArenaCharacterMovementComponent(const FObjectInitializer& ObjectInitializer = FObjectInitializer::Get());
 
 	//~UCharacterMovementComponent
+	virtual FNetworkPredictionData_Client* GetPredictionData_Client() const override;
+	virtual void UpdateCharacterStateBeforeMovement(float DeltaSeconds) override;
+	virtual void ClientHandleMoveResponse(const FCharacterMoveResponseDataContainer& Response) override;
+	virtual bool ClientUpdatePositionAfterServerUpdate() override;
+	friend struct FArenaMoveResponse;
+	float JumpInputBufferRemaining = 0.0f;
+	friend class FSavedMove_Arena;
 	virtual void CalcVelocity(float DeltaTime, float Friction, bool bFluid, float BrakingDeceleration) override;
 	virtual void ApplyVelocityBraking(float DeltaTime, float Friction, float BrakingDeceleration) override;
 	virtual float GetMaxSpeed() const override;
@@ -87,7 +102,20 @@ protected:
 	// CPM air-control: rotate velocity toward wishdir on forward-only input.
 	void ApplyCpmAirControl(float DeltaTime, const FVector& WishDir);
 
-	// World time when friction lockout / jump lockout end.
-	float FrictionLockoutEndTime = 0.0f;
-	float JumpLockoutEndTime = 0.0f;
+	FArenaMoveResponse ArenaMoveResponse;
+	bool bAuthoritativeReplay = false;
+	// Remaining simulation time, advanced identically during prediction and replay.
+	float FrictionLockoutRemaining = 0.0f;
+	float JumpLockoutRemaining = 0.0f;
+};
+
+// Extra state must follow each saved move when CMC replays after a server correction.
+class ARENACORE_API FSavedMove_Arena : public FSavedMove_Character
+{
+public:
+    float FrictionRemaining = 0, LandingRemaining = 0, BufferRemaining = 0, SpeedMultiplier = 1;
+    virtual void Clear() override;
+    virtual void SetMoveFor(ACharacter* Character, float Dt, FVector const& Accel, FNetworkPredictionData_Client_Character& Data) override;
+    virtual void PrepMoveFor(ACharacter* Character) override;
+    virtual bool CanCombineWith(const FSavedMovePtr& NewMove, ACharacter* Character, float MaxDelta) const override;
 };

@@ -3,10 +3,15 @@
 #include "Movement/ArenaCharacterMovementComponent.h"
 
 #include "GameFramework/Character.h"
+#include "GameFramework/PlayerState.h"
 
 UArenaCharacterMovementComponent::UArenaCharacterMovementComponent(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer)
 {
+	SetIsReplicatedByDefault(true);
+	SetMoveResponseDataContainer(ArenaMoveResponse);
+	NetworkSimulatedSmoothLocationTime = 0.05f;
+	NetworkSimulatedSmoothRotationTime = 0.033f;
 	// Q3-derived baseline (1 qu = 3.125 uu). Feel-tuned in M1; record changes in TUNING.md.
 	MaxWalkSpeed = 1000.0f;
 	MaxWalkSpeedCrouched = 250.0f;			// pm_duckScale 0.25
@@ -163,28 +168,20 @@ void UArenaCharacterMovementComponent::AddArenaImpulse(const FVector& NewVelocit
 
 void UArenaCharacterMovementComponent::StartFrictionLockout(float Seconds)
 {
-	if (const UWorld* World = GetWorld())
-	{
-		FrictionLockoutEndTime = FMath::Max(FrictionLockoutEndTime, static_cast<float>(World->GetTimeSeconds()) + Seconds);
-	}
+    FrictionLockoutRemaining = FMath::Max(FrictionLockoutRemaining, Seconds);
+    if (GetOwner()->HasAuthority() && CharacterOwner && !CharacterOwner->IsLocallyControlled())
+        ForceClientAdjustment();
 }
-
-bool UArenaCharacterMovementComponent::IsInFrictionLockout() const
-{
-	const UWorld* World = GetWorld();
-	return World && World->GetTimeSeconds() < FrictionLockoutEndTime;
-}
-
+bool UArenaCharacterMovementComponent::IsInFrictionLockout() const { return FrictionLockoutRemaining > 0; }
 bool UArenaCharacterMovementComponent::CanAttemptJump() const
 {
-	if (const UWorld* World = GetWorld())
-	{
-		if (World->GetTimeSeconds() < JumpLockoutEndTime)
-		{
-			return false;
-		}
-	}
-	return Super::CanAttemptJump();
+    return JumpLockoutRemaining <= 0 && Super::CanAttemptJump();
+}
+void UArenaCharacterMovementComponent::UpdateCharacterStateBeforeMovement(float Dt)
+{
+    FrictionLockoutRemaining = FMath::Max(0.0f, FrictionLockoutRemaining - Dt);
+    JumpLockoutRemaining = FMath::Max(0.0f, JumpLockoutRemaining - Dt);
+    Super::UpdateCharacterStateBeforeMovement(Dt);
 }
 
 void UArenaCharacterMovementComponent::OnMovementModeChanged(EMovementMode PreviousMovementMode, uint8 PreviousCustomMode)
@@ -197,10 +194,96 @@ void UArenaCharacterMovementComponent::OnMovementModeChanged(EMovementMode Previ
 		{
 			if (const UWorld* World = GetWorld())
 			{
-				JumpLockoutEndTime = static_cast<float>(World->GetTimeSeconds()) + JumpLockoutDuration;
+				JumpLockoutRemaining = JumpLockoutDuration;
 			}
 		}
 	}
 
 	Super::OnMovementModeChanged(PreviousMovementMode, PreviousCustomMode);
+}
+
+namespace
+{
+    class FPredictionData_Arena : public FNetworkPredictionData_Client_Character
+    {
+    public:
+        explicit FPredictionData_Arena(const UCharacterMovementComponent& C) : FNetworkPredictionData_Client_Character(C) {}
+        virtual FSavedMovePtr AllocateNewMove() override { return FSavedMovePtr(new FSavedMove_Arena()); }
+    };
+}
+FNetworkPredictionData_Client* UArenaCharacterMovementComponent::GetPredictionData_Client() const
+{
+    if (!ClientPredictionData)
+        const_cast<UArenaCharacterMovementComponent*>(this)->ClientPredictionData = new FPredictionData_Arena(*this);
+    return ClientPredictionData;
+}
+void FSavedMove_Arena::Clear()
+{
+    FSavedMove_Character::Clear(); FrictionRemaining = LandingRemaining = BufferRemaining = 0; SpeedMultiplier = 1;
+}
+void FSavedMove_Arena::SetMoveFor(ACharacter* Character, float Dt, FVector const& Accel, FNetworkPredictionData_Client_Character& Data)
+{
+    FSavedMove_Character::SetMoveFor(Character, Dt, Accel, Data);
+    const auto* C = CastChecked<UArenaCharacterMovementComponent>(Character->GetCharacterMovement());
+    FrictionRemaining = C->FrictionLockoutRemaining; LandingRemaining = C->JumpLockoutRemaining;
+    BufferRemaining = C->JumpInputBufferRemaining; SpeedMultiplier = C->ArenaSpeedMultiplier;
+}
+void FSavedMove_Arena::PrepMoveFor(ACharacter* Character)
+{
+    FSavedMove_Character::PrepMoveFor(Character);
+    auto* C = CastChecked<UArenaCharacterMovementComponent>(Character->GetCharacterMovement());
+    if (C->bAuthoritativeReplay)
+    {
+        // Carry the corrected state through the replay and rewrite the saved history.
+        FrictionRemaining=C->FrictionLockoutRemaining; LandingRemaining=C->JumpLockoutRemaining;
+        SpeedMultiplier=C->ArenaSpeedMultiplier;
+    }
+    else
+    {
+        C->FrictionLockoutRemaining=FrictionRemaining; C->JumpLockoutRemaining=LandingRemaining;
+        C->ArenaSpeedMultiplier=SpeedMultiplier;
+    }
+    C->JumpInputBufferRemaining=BufferRemaining;
+}
+bool FSavedMove_Arena::CanCombineWith(const FSavedMovePtr& NewMove, ACharacter* Character, float MaxDelta) const
+{
+    const auto* Other = static_cast<const FSavedMove_Arena*>(NewMove.Get());
+    // Timer transitions / external impulses must not disappear into a combined move.
+    return FrictionRemaining == 0 && Other->FrictionRemaining == 0 && LandingRemaining == 0 && Other->LandingRemaining == 0
+        && BufferRemaining == 0 && Other->BufferRemaining == 0 && FMath::IsNearlyEqual(SpeedMultiplier, Other->SpeedMultiplier)
+        && FSavedMove_Character::CanCombineWith(NewMove, Character, MaxDelta);
+}
+
+void FArenaMoveResponse::ServerFillResponseData(const UCharacterMovementComponent& Movement, const FClientAdjustment& Adjustment)
+{
+ FCharacterMoveResponseDataContainer::ServerFillResponseData(Movement,Adjustment);
+ const auto& C=static_cast<const UArenaCharacterMovementComponent&>(Movement);
+ FrictionRemaining=C.FrictionLockoutRemaining; LandingRemaining=C.JumpLockoutRemaining; SpeedMultiplier=C.ArenaSpeedMultiplier;
+}
+bool FArenaMoveResponse::Serialize(UCharacterMovementComponent& Movement, FArchive& Ar, UPackageMap* Map)
+{
+ const bool Good=FCharacterMoveResponseDataContainer::Serialize(Movement,Ar,Map);
+ if (IsCorrection()) Ar << FrictionRemaining << LandingRemaining << SpeedMultiplier;
+ return Good && !Ar.IsError();
+}
+void UArenaCharacterMovementComponent::ClientHandleMoveResponse(const FCharacterMoveResponseDataContainer& Response)
+{
+ Super::ClientHandleMoveResponse(Response);
+ const auto* Data=GetPredictionData_Client_Character();
+ // An old/expired response rejected by native CMC must not modify current state.
+ if (Response.IsCorrection() && Data->bUpdatePosition && Data->LastAckedMove.IsValid()
+     && Data->LastAckedMove->TimeStamp==Response.ClientAdjustment.TimeStamp)
+ {
+  const auto& ArenaResponse=static_cast<const FArenaMoveResponse&>(Response);
+  FrictionLockoutRemaining=FMath::Max(0.f,ArenaResponse.FrictionRemaining);
+  JumpLockoutRemaining=FMath::Max(0.f,ArenaResponse.LandingRemaining);
+  ArenaSpeedMultiplier=FMath::Max(0.f,ArenaResponse.SpeedMultiplier);
+  bAuthoritativeReplay=true;
+ }
+}
+bool UArenaCharacterMovementComponent::ClientUpdatePositionAfterServerUpdate()
+{
+ const bool Replayed=Super::ClientUpdatePositionAfterServerUpdate();
+ bAuthoritativeReplay=false;
+ return Replayed;
 }

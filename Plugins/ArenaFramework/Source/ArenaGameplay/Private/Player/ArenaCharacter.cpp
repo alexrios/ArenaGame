@@ -1,6 +1,9 @@
 // ArenaFramework
 
 #include "Player/ArenaCharacter.h"
+#include "ArenaGameplayTags.h"
+#include "Abilities/GameplayAbilityTargetTypes.h"
+#include "Player/ArenaRewindComponent.h"
 
 #include "Abilities/ArenaAbilitySystemComponent.h"
 #include "Camera/CameraComponent.h"
@@ -22,6 +25,7 @@
 #include "Data/ArenaWeaponDefinition.h"
 #include "Data/ArenaPlayerModelData.h"
 #include "Kismet/GameplayStatics.h"
+#include "Audio/ArenaAudio.h"
 #include "Net/UnrealNetwork.h"
 #include "Player/ArenaDebugHUD.h"
 #include "Player/ArenaMD3BodyComponent.h"
@@ -71,7 +75,8 @@ AArenaCharacter::AArenaCharacter(const FObjectInitializer& ObjectInitializer)
 	FirstPersonWeaponMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 
 	ThirdPersonWeaponMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("ThirdPersonWeaponMesh"));
-	ThirdPersonWeaponMesh->SetupAttachment(GetMesh(), TEXT("hand_r"));
+	// RefreshCharacterModel attaches the loaded weapon to its actual rig/tag.
+	ThirdPersonWeaponMesh->SetupAttachment(GetMesh());
 	ThirdPersonWeaponMesh->SetRelativeLocationAndRotation(ThirdPersonWeaponOffset, ThirdPersonWeaponRotation);
 	ThirdPersonWeaponMesh->SetOwnerNoSee(true);
 	ThirdPersonWeaponMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -110,6 +115,7 @@ AArenaCharacter::AArenaCharacter(const FObjectInitializer& ObjectInitializer)
 
 	ViewModelComponent = CreateDefaultSubobject<UArenaViewModelComponent>(TEXT("ViewModelComponent"));
 
+	RewindComponent = CreateDefaultSubobject<UArenaRewindComponent>(TEXT("RewindHistory"));
 	WeaponComponent = CreateDefaultSubobject<UArenaWeaponComponent>(TEXT("WeaponComponent"));
 	// Q3 spawn loadout: Gauntlet + Machinegun; everything else comes from pickups.
 	WeaponComponent->DefaultWeapons = {
@@ -121,7 +127,7 @@ AArenaCharacter::AArenaCharacter(const FObjectInitializer& ObjectInitializer)
 	// OnCharacterInfoChanged) - the legacy Manny mesh (GetMesh()) stays as
 	// constructed until then.
 	MD3BodyComponent = CreateDefaultSubobject<UArenaMD3BodyComponent>(TEXT("MD3BodyComponent"));
-	MD3BodyComponent->SetupAttachment(GetCapsuleComponent());
+	MD3BodyComponent->SetupAttachment(GetMesh());
 }
 
 void AArenaCharacter::CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult)
@@ -257,7 +263,7 @@ void AArenaCharacter::PlayFireEffects()
 	const UArenaWeaponDefinition* Weapon = WeaponComponent->GetCurrentWeapon();
 	if (Weapon && !Weapon->FireSound.IsNull() && IsLocallyControlled())
 	{
-		UGameplayStatics::PlaySoundAtLocation(this, Weapon->FireSound.LoadSynchronous(), GetActorLocation());
+		ArenaAudio::PlayWorld(this, Weapon->FireSound.LoadSynchronous(), GetActorLocation(), EArenaSoundRange::Weapon);
 	}
 	if (MD3BodyComponent->HasValidModel())
 	{
@@ -285,7 +291,7 @@ void AArenaCharacter::MulticastFireFX_Implementation()
 	ViewModelComponent->NotifyFire();
 	if (Weapon && !Weapon->FireSound.IsNull())
 	{
-		UGameplayStatics::PlaySoundAtLocation(this, Weapon->FireSound.LoadSynchronous(), GetActorLocation());
+		ArenaAudio::PlayWorld(this, Weapon->FireSound.LoadSynchronous(), GetActorLocation(), EArenaSoundRange::Weapon);
 	}
 }
 
@@ -515,6 +521,10 @@ void AArenaCharacter::RefreshCharacterModel()
 		return; // OA character pipeline hasn't been run at all - keep the legacy Manny mesh
 	}
 
+	// CMC smooths CharacterMesh0 for simulated proxies. The cosmetic body must
+	// inherit that transform so packet arrivals do not visibly snap the player.
+	const FTransform MeshBase = GetClass()->GetDefaultObject<ACharacter>()->GetMesh()->GetRelativeTransform();
+	MD3BodyComponent->SetRelativeTransform(MeshBase.Inverse());
 	MD3BodyComponent->SetModel(ModelData);
 	MD3BodyComponent->SetTeamId(ArenaPS->TeamId);
 	MD3BodyComponent->SetFirstPersonHidden(true);
@@ -654,8 +664,16 @@ void AArenaCharacter::Input_Fire(const FInputActionValue& Value)
 {
 	if (UAbilitySystemComponent* ASC = GetAbilitySystemComponent())
 	{
-		// Triggered fires every held frame; the ability's refire gate does the pacing.
-		ASC->TryActivateAbilityByClass(UArenaGA_Fire::StaticClass());
+		// Bind the view direction to this activation; movement packets may arrive later.
+		if (!WeaponComponent->CanFire()) return;
+		auto* Aim = new FGameplayAbilityTargetData_LocationInfo();
+		Aim->SourceLocation.LocationType = EGameplayAbilityTargetingLocationType::LiteralTransform;
+		Aim->SourceLocation.LiteralTransform = FTransform(GetBaseAimRotation());
+		FGameplayEventData Event;
+		Event.EventTag = ArenaGameplayTags::Ability_Weapon_Fire;
+		Event.Instigator = this;
+		Event.TargetData.Add(Aim);
+		ASC->HandleGameplayEvent(Event.EventTag, &Event);
 	}
 }
 
@@ -713,4 +731,20 @@ void AArenaCharacter::Input_CrouchStart(const FInputActionValue& Value)
 void AArenaCharacter::Input_CrouchStop(const FInputActionValue& Value)
 {
 	UnCrouch();
+}
+
+void AArenaCharacter::Jump()
+{
+    Super::Jump();
+    if (IsLocallyControlled())
+        if (const UArenaGameUserSettings* Settings = UArenaGameUserSettings::Get())
+            GetArenaMovementComponent()->JumpInputBufferRemaining = Settings->JumpBufferMilliseconds * 0.001f;
+}
+void AArenaCharacter::ClearJumpInput(float Dt)
+{
+    UArenaCharacterMovementComponent* Movement = GetArenaMovementComponent();
+    const bool bRetainPress = !bDead && !bWasJumping && Movement->JumpInputBufferRemaining > Dt;
+    Super::ClearJumpInput(Dt);
+    Movement->JumpInputBufferRemaining = bWasJumping ? 0.0f : FMath::Max(0.0f, Movement->JumpInputBufferRemaining - Dt);
+    if (bRetainPress) bPressedJump = true;
 }

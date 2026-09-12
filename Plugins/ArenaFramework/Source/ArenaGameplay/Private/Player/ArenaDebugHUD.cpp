@@ -1,6 +1,8 @@
 // ArenaFramework
 
 #include "Player/ArenaDebugHUD.h"
+#include "Misc/App.h"
+#include "Movement/ArenaCharacterMovementComponent.h"
 #include "Player/ArenaHUDLayout.h"
 #include "Engine/Font.h"
 
@@ -159,6 +161,12 @@ void AArenaDebugHUD::DrawHUD()
 		}
 	}
 
+	if (const UArenaGameUserSettings* Settings = UArenaGameUserSettings::Get(); Settings && Settings->bShowFrameStats)
+	{
+		SmoothedFrameMs = FMath::Lerp(SmoothedFrameMs, float(FApp::GetDeltaTime() * 1000.0), 0.08f);
+		DrawRect(FLinearColor(0.01f, 0.02f, 0.035f, 0.85f), 12, 12, 180, 26);
+		DrawHudLabel(FString::Printf(TEXT("%.0f FPS  |  %.1f ms"), 1000.0f / FMath::Max(SmoothedFrameMs, 0.01f), SmoothedFrameMs), 20, 16, 16, FLinearColor(0.65f, 0.9f, 1));
+	}
 	DrawMatchInfo();
 	DrawKillFeed();
 
@@ -183,11 +191,29 @@ void AArenaDebugHUD::DrawStatusCluster(const APawn* Pawn)
 	const FArenaHUDLayout Layout = FArenaHUDLayout::Make(FVector2D(Canvas->SizeX, Canvas->SizeY),
 		Settings ? Settings->HudScale : 1.0f, Weapons ? Weapons->GetWeapons().Num() : 0);
 	const float S = Layout.Scale;
-	if (Settings && Settings->bShowMovementMetrics)
+	const bool bTraining = GetWorld()->GetMapName().Contains(TEXT("MovementGym"));
+	if (bTraining || (Settings && Settings->bShowMovementMetrics))
 	{
 		const FVector Velocity = Pawn->GetVelocity();
 		DrawHudLabel(FString::Printf(TEXT("%.0f ups   vertical %+.0f"), Velocity.Size2D() / 3.125f, Velocity.Z / 3.125f),
 			Layout.Inventory.Min.X, Layout.Inventory.Min.Y - 26 * S, 18 * S, FLinearColor(0.7f, 0.9f, 1));
+	}
+	if (bTraining && Character && !bShowScoreboard)
+	{
+		const float Speed = Pawn->GetVelocity().Size2D() / 3.125f;
+		TrainingPeakSpeed = FMath::Max(TrainingPeakSpeed, Speed);
+		const auto* Movement = Character->GetArenaMovementComponent();
+		const bool bAir = Movement && Movement->IsFalling();
+		if (bAir && !bTrainingWasAir) TrainingTakeoffSpeed = Speed;
+		if (!bAir && bTrainingWasAir) TrainingLandingGain = Speed - TrainingTakeoffSpeed;
+		bTrainingWasAir = bAir;
+		const float Width = FMath::Min(420.f, Canvas->SizeX - 24.f);
+		DrawRect(FLinearColor(.012f,.02f,.035f,.9f),12,52,Width,108);
+		DrawHudLabel(TEXT("MOVEMENT LAB"),22,60,16,FLinearColor(.4f,.85f,1));
+		DrawHudLabel(FString::Printf(TEXT("Peak %.0f ups   Last jump %+.0f ups"),TrainingPeakSpeed,TrainingLandingGain),22,84,16,FLinearColor::White);
+		const FString Hint = bAir ? TEXT("Strafe and turn smoothly to gain speed.") : TEXT("Build speed, jump, then alternate strafes.");
+		DrawHudLabel(FitHudText(Hint,Width-20,14),22,108,14,FLinearColor(.8f,.87f,.95f));
+		DrawHudLabel(FString::Printf(TEXT("Jump buffer: %d ms  |  Settings > Video & comfort"),Settings ? Settings->JumpBufferMilliseconds : 0),22,132,14,FLinearColor(.8f,.87f,.95f));
 	}
 	if (GetWorld()->GetTimeSeconds() - LastHitConfirmTime < 0.2f)
 	{

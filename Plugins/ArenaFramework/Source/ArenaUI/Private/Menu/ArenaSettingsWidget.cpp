@@ -142,6 +142,8 @@ void UArenaSettingsWidget::BuildPanel(UVerticalBox* Column)
 	MetricsRow->AddChildToHorizontalBox(MovementMetricsBox)->SetPadding(FMargin(12, 0));
 	Options->AddChildToVerticalBox(MetricsRow)->SetPadding(FMargin(0, 10, 0, 20));
 
+	BuildGraphicsRows(Options);
+
 	AddTitle(Options, TEXT("CHARACTER"), 22);
 	BuildModelRow(Options);
 
@@ -495,6 +497,7 @@ void UArenaSettingsWidget::RefreshPortraitPreview(const FString& ModelKey)
 
 void UArenaSettingsWidget::ApplyToPawn()
 {
+	if (AArenaPlayerController* PC = Cast<AArenaPlayerController>(GetOwningPlayer())) PC->ApplyAudioSettings();
 	if (AArenaCharacter* Character = Cast<AArenaCharacter>(GetOwningPlayerPawn()))
 	{
 		Character->ApplyUserSettings();
@@ -503,6 +506,7 @@ void UArenaSettingsWidget::ApplyToPawn()
 
 void UArenaSettingsWidget::OnResetDefaults()
 {
+	if (DisplayConfirmDeadline > 0) OnRevertDisplay();
 	if (UEnhancedInputUserSettings* UserSettings = GetUserSettings())
 	{
 		FGameplayTagContainer FailureReason;
@@ -523,6 +527,15 @@ void UArenaSettingsWidget::OnResetDefaults()
 		HudScaleSlider->SetValue(1.0f);
 		HudScaleValueText->SetText(FText::FromString(TEXT("100%")));
 		MovementMetricsBox->SetIsChecked(false);
+		Settings->SetArenaGraphicsPreset(1);
+		Settings->SetFrameRateLimit(120);
+		Settings->SetVSyncEnabled(false);
+		Settings->WeaponMotionScale = 0.65f;
+		Settings->MusicVolume = 0.25f;
+		Settings->JumpBufferMilliseconds = 0;
+		Settings->bShowFrameStats = false;
+		Settings->ApplyNonResolutionSettings();
+		RefreshGraphicsControls();
 		Settings->CrosshairIndex = 0;
 		CrosshairSlider->SetValue(0.0f);
 		CrosshairValueText->SetText(FText::FromString(TEXT("A")));
@@ -557,6 +570,7 @@ void UArenaSettingsWidget::OnBack()
 
 void UArenaSettingsWidget::NativeDestruct()
 {
+	if (DisplayConfirmDeadline > 0) OnRevertDisplay();
 	SaveAll();
 
 	// A fresh widget is constructed every time Settings is opened, so without this
