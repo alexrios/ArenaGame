@@ -73,14 +73,18 @@ def build():
         detail((1600,side*2300,.4),(5900,12,.6),'Cyan')
         detail((4547,side*1500,410),(3,700,12),'Cyan')
     for x in (-1300,2250,4450):box('Beam_'+str(x),(x,0,630),(100,4800,65),'Alloy')
-    sign('Title','TRAINING CENTER',(4546,0,440),88)
-    sign('Subtitle','PRACTICE AT YOUR OWN PACE',(4546,0,355),32)
+    # Keep the welcome sign in front of the lane headers, visible from spawn.
+    box('WelcomeBoard',(0,0,405),(40,2100,160))
+    detail((-23,0,484),(4,2100,8),'Cyan')
+    sign('Title','TRAINING CENTER',(-26,0,428),58)
+    sign('Subtitle','ALL 8 WEAPONS  /  NO TIME LIMIT  /  NO BOTS',(-26,0,375),23)
     sign('Entry','FULL LOADOUT  /  AUTO SUPPLIES',(-1446,0,265),44,yaw=0)
     sign('EntryHelp','Choose your weapon with the mouse wheel or your configured controls.\nEsc opens the menu. Reset Training starts a fresh session.',(-1446,0,170),23,yaw=0)
     start=actor(unreal.PlayerStart,'PlayerStart',(-1050,0,100))
     start.set_editor_property('player_start_tag','TrainingPlayer')
     # Inspectable weapon displays, below eye height and away from the firing line.
     weapons=('Gauntlet','Machinegun','Shotgun','GrenadeLauncher','RocketLauncher','LightningGun','Railgun','PlasmaGun')
+    weapon_labels=('GAUNTLET','MACHINEGUN','SHOTGUN','GRENADE LAUNCHER','ROCKET LAUNCHER','LIGHTNING GUN','RAILGUN','PLASMA GUN')
     for i,name in enumerate(weapons):
         y=-1750+i*500
         detail((-680,y,38),(110,180,76),'Dark')
@@ -88,7 +92,7 @@ def build():
         mesh=unreal.load_asset('/Game/Arena/OA/Weapons/SM_W_'+name);assert mesh,name
         a=actor(unreal.StaticMeshActor,'Display_'+name,(-680,y,115),90)
         c=a.static_mesh_component;c.set_static_mesh(mesh);c.set_collision_profile_name('NoCollision');c.set_collision_enabled(unreal.CollisionEnabled.NO_COLLISION)
-        sign('WeaponLabel_'+name,str(i+1)+' / '+name.upper(),(-743,y,60),12)
+        sign('WeaponLabel_'+name,str(i+1)+' / '+weapon_labels[i],(-743,y,60),12)
     # Five distinct lanes: approach for melee, short/long aim, tracking and splash.
     lanes=[('CLOSE / MELEE',-1800,500,'sarge',0,'Cyan'),('PRECISION',-900,1400,'major',0,'Cyan'),
            ('LONG RANGE',0,3000,'smarine',0,'Cyan'),('TRACKING',900,2000,'sarge',300,'Violet'),
@@ -96,7 +100,8 @@ def build():
     for i,(name,y,x,model,track,color) in enumerate(lanes):
         detail((0,y,.45),(14,730,.7),color)
         box('LaneHeader_'+str(i),(0,y,243),(40,790,90))
-        for side in (-1,1):box('LanePost_'+str(i)+'_'+str(side),(0,y+side*385,130),(40,32,260),'Alloy')
+        post_height=485 if i==2 else 260
+        for side in (-1,1):box('LanePost_'+str(i)+'_'+str(side),(0,y+side*385,post_height/2),(40,32,post_height),'Alloy')
         for mark in range(500,4001,500):detail((mark,y,.4),(8,90,.6),color)
         detail((x,y,.5),(240,700 if track else 240,.8),color)
         target=actor(unreal.ArenaTrainingTarget,'Target_'+str(i),(x,y,88),180)

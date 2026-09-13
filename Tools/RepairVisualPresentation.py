@@ -315,15 +315,48 @@ def dress_arena(path, materials=None):
     return {'map': path, 'meshes_dressed': count}
 
 
-def repair_menu(materials=None):
-    mats = materials or build_materials()
-    assert LES.load_level('/Game/Arena/Maps/L_MainMenu')
-    clear_decorations()
-    # Keep the user's former raw-parts lineup available in the level and backup.
+def mark_menu_reference_actors():
+    """Retain the original parts for authoring without cooking hidden preview rigs."""
+    labels = []
     for actor in EAS.get_all_level_actors():
         if re.fullmatch(r'[a-z]+_(lower|upper|head)', actor.get_actor_label()):
             actor.set_actor_hidden_in_game(True)
             actor.set_is_temporarily_hidden_in_editor(True)
+            actor.set_editor_property('is_editor_only_actor', True)
+            labels.append(actor.get_actor_label())
+    return sorted(labels)
+
+
+def refresh_menu_characters():
+    """Upgrade just the existing menu figures; preserve camera, lighting and dressing."""
+    from RepairStrictVisualAssets import require_editor_idle
+    require_editor_idle()
+    assert LES.load_level('/Game/Arena/Maps/L_MainMenu')
+    references = mark_menu_reference_actors()
+    actors = {a.get_actor_label(): a for a in EAS.get_all_level_actors()}
+    figures = []
+    for model in ('sarge', 'angelyss'):
+        actor = actors['Visual_Menu_' + model]
+        data = unreal.load_asset('/Game/Arena/OA/Players/' + model.capitalize() + '/PMD_' + model.capitalize())
+        assert data, model
+        body = actor.get_editor_property('md3_body_component')
+        body.set_model(data)
+        body.set_first_person_hidden(False)
+        rig = body.get_editor_property('rig_comp')
+        assert rig.get_skeletal_mesh_asset(), 'Import native rigs and enable Arena.Visual.NativeRig first'
+        assert not body.get_editor_property('lower_comp').get_skeletal_mesh_asset()
+        assert not body.get_editor_property('upper_comp').get_skeletal_mesh_asset()
+        rig.set_update_animation_in_editor(True)
+        figures.append({'actor': actor.get_actor_label(), 'rig': rig.get_skeletal_mesh_asset().get_path_name()})
+    assert LES.save_current_level()
+    return {'editor_only_references': references, 'figures': figures}
+
+
+def repair_menu(materials=None):
+    mats = materials or build_materials()
+    assert LES.load_level('/Game/Arena/Maps/L_MainMenu')
+    clear_decorations()
+    mark_menu_reference_actors()
     decoration('MenuFloor', (0, 0, -15), (2200, 2400, 30), mats['Steel'])
     decoration('MenuBack', (-450, 0, 260), (30, 2400, 550), mats['Steel'])
     manifest_path = os.path.join(PROJECT, 'Saved/CharacterRepair/manifest.json')
@@ -342,6 +375,10 @@ def repair_menu(materials=None):
         data = unreal.load_asset(f'/Game/Arena/OA/Players/{name}/PMD_{name}')
         body.set_model(data)
         actor.get_editor_property('mesh').set_visibility(False)
+        rig = body.get_editor_property('rig_comp')
+        if rig.get_skeletal_mesh_asset():
+            rig.set_update_animation_in_editor(True)
+            continue
         entry = entries[model]
         idle, stand = entry['anims']['LEGS_IDLE']['first'], entry['anims']['TORSO_STAND']['first']
         lower, upper, head = [body.get_editor_property(part + '_comp') for part in ('lower', 'upper', 'head')]

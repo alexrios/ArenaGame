@@ -6,7 +6,7 @@ The separate L_TrainingCenter map contains five lanes for close/melee shots, pre
 
 The training game mode grants the complete loadout on every player spawn, replenishes ammunition to 200 and health to at least 100 on a 0.25-second timer, and disables bots, warmup, time limits and frag limits. Self-damage and rocket-jump impulse remain active. A recovery volume below the floor returns a fallen player through normal death/respawn, with the full loadout restored. Training rules are confined to this game mode.
 
-The range uses the existing modern panel/alloy palette, unlit signage and 113 decorative instances in five components. Displays of all eight original weapons sit below eye level. The floor, walls, lane dividers, splash cover and jump ledge have visible matching collision. CreateTrainingCenter.py updates its own TC_ actors and leaves the technical L_TestRange and L_MovementGym fixtures intact. A PrimaryAssetLabel explicitly marks the map and target model data for cooking.
+The range uses the existing modern panel/alloy palette, unlit signage and 114 decorative instances in five components. Displays of all eight original weapons sit below eye level. The floor, walls, lane dividers, splash cover and jump ledge have visible matching collision. CreateTrainingCenter.py updates its own TC_ actors and leaves the technical L_TestRange and L_MovementGym fixtures intact. A PrimaryAssetLabel explicitly marks the map and target model data for cooking.
 
 ## Combat correction discovered during validation
 
@@ -26,7 +26,7 @@ Evidence is saved under Saved/TrainingCenter (UE 5.8.2, Windows Development):
 - PackageFinal.log: final BuildCookRun/cook/stage/archive verification. PackagedMenus.log records main menu -> training -> Reset Training -> main menu, driven through the actual packaged UI. The two training entries restored the spawn/loadout and zero counters.
 - packaged_training00000.png: clean engine screenshot from the packaged training map; final_training00000.png is the editor play-session view after the weapon matrix.
 
-The packaged menu still logs an Invalid Lod 0 warning for the legacy SK_Angelyss_Upper asset; this asset is not used by the training targets. Optional profiler DLLs are absent, and the range logs navigation locked because it has no AI navigation. These are recorded separately from the successful training checks.
+The initial package logged an Invalid Lod 0 warning for the legacy SK_Angelyss_Upper menu asset. The [menu and training follow-up](MENU_TRAINING_POLISH.md) resolves it, upgrades the menu figures to native rigs and makes the training welcome sign visible at spawn. That follow-up verifies a fresh package without the LOD warning. Optional profiler DLLs remain absent, and the range logs navigation locked because it has no AI navigation.
 
 Early harness attempts with an unfocused game window, cached camera aiming or a static cover fixture were discarded. The final matrix ran with the game window active, aiming settled and actual Enhanced Input. Surface-blocked splash was reproduced independently and fixed in native gameplay code.
 

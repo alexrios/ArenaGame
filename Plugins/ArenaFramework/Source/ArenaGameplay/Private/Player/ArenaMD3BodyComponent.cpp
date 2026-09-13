@@ -94,6 +94,12 @@ void UArenaMD3BodyComponent::BeginPlay()
 	{
 		SetComponentTickEnabled(false);
 	}
+	else if (ModelData)
+	{
+		// Placed previews serialize their model, but animation instances and clips
+		// are transient. Rebind them when entering a loaded or duplicated world.
+		SetModel(ModelData);
+	}
 }
 
 void UArenaMD3BodyComponent::SetModel(UArenaPlayerModelData* NewModelData)
