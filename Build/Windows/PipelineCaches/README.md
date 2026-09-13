@@ -11,4 +11,4 @@ After importing or changing shaders/content, cook a Development package with mat
 
 Inspect coverage.json, screenshots and expand.log. Verify that the new cook includes graphics PSOs and that the packaged runtime opens and compiles the cache. --skip-build is valid only if the game binary is current. The collector snapshots the keys currently in Saved/Cooked; always supply the executable from that same cook.
 
-The game retains automatic component precaching. Extend coverage after significant changes instead of assuming this bundle guarantees hitch-free gameplay. See .docs/PERFORMANCE_OPTIMIZATION_CYCLE_1.md for measurements and limitations.
+The game retains automatic component precaching. Extend coverage after significant changes instead of assuming this bundle guarantees hitch-free gameplay. See [performance policy and validation](../../../docs/PERFORMANCE.md) for measurements and limitations.

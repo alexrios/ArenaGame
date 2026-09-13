@@ -3,7 +3,7 @@
 Unlike every other Tools/*.py script in this repo, this one is NOT
 dependency-free stdlib Python - it needs `gradio_client`, which only exists
 in the separate Hunyuan3D-2.0 install (its own repo/venv, outside this
-project, per .docs/PLAN_HYWORLD_INTEGRATION.md). Run it with THAT install's
+project; see docs/CONTENT_PIPELINE.md). Run it with THAT install's
 own python.exe, not the system Python used for the rest of Tools/:
 
     C:\\AI\\Hunyuan3D2_WinPortable\\python_standalone\\python.exe \\

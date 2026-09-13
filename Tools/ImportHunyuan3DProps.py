@@ -15,8 +15,8 @@ Each prop becomes a plain SM_<PropName> StaticMesh asset - not a level and
 not a full arena. There is no entity manifest to spawn from (no flags, no
 spawns, no kill volume): these are set-pieces meant to be hand-placed into
 existing hand-authored or imported arenas via a Create*.py-style script or
-directly in-editor, per .docs/PLAN_HYWORLD_INTEGRATION.md's scope-pivot
-decision (AI generates props; a human places them for gameplay balance).
+directly in-editor. AI generates props; placement remains authored for gameplay
+balance. See docs/CONTENT_PIPELINE.md for the current optional-tooling scope.
 """
 import json
 import os

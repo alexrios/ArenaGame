@@ -262,7 +262,7 @@ VOICE_FILES = ['death1', 'death2', 'death3', 'drown', 'fall1', 'falling1',
 MUSIC_TRACKS = ['OA01', 'OA02', 'OA06', 'OA07', 'OA08', 'OA13', 'OA14']
 
 # 11 models with a genuine distinct playable body (verified via pk3 audit -
-# see PLAN_OA_INTEGRATION.md: "Grism" is a sarge skin, "Hunter"/hnt has no
+# Source roster constraints: "Grism" is a sarge skin, "Hunter"/hnt has no
 # .md3 at all). Bot-name round-robin (13 display names) happens in C++.
 PLAYER_MODELS = ['sarge', 'angelyss', 'major', 'gargoyle', 'kyonshi', 'liz',
                   'neko', 'beret', 'assassin', 'smarine', 'sorceress']

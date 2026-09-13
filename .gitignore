@@ -28,6 +28,21 @@ Thumbs.db
 # Assets kept local only (not versioned)
 Content/
 
-.claude/*
-!.claude/skills/
+.claude/
 __pycache__/
+
+# Local agent/editor setup, caches, and archived session material
+/.codex/
+/.cursor/
+/.gemini/
+/.vscode/
+/.dotnet/
+/.mcp.json
+/CLAUDE.md
+/.docs/
+/%SystemDrive%/
+/SS/
+/Plugins/VibeUE/
+
+# Generated packaging traces (PipelineCaches/*.spc remains a build input)
+/Build/Windows/FileOpenOrder/

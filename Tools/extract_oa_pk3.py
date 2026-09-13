@@ -24,8 +24,8 @@ pak5-TA, pak6-misc, pak6-patch085, pak6-patch088).
 Pak precedence (later overrides earlier on identical paths) - verified by
 inspecting each pak's models/players/* contents; pak2-players-mature.pk3
 is required for angelyss (the only model with an upper.md3/head.md3 there,
-and the sole source of its "hnt/" shared texture library - see
-PLAN_OA_INTEGRATION.md for the audit):
+and the sole source of its "hnt/" shared texture library; see
+docs/CONTENT_PIPELINE.md for current prerequisites):
     pak0 < pak1-maps < pak4-textures < pak2-players < pak2-players-mature
     < pak6-patch085 < pak6-patch088
 

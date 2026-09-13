@@ -1,40 +1,20 @@
-"""Full clean-checkout regen pipeline: wipe -> extract -> stage -> import -> build -> smoke-test.
+"""Legacy base-content reset pipeline (not a full current-game rebuild).
 
-This is the "R" milestone's scripted gate: proves the whole game (every OA
-model, every OA map, and the hand-authored DM_Crossfire/CTF_Face/L_MainMenu/
-L_MovementGym/L_SargeViewer levels) regenerates from nothing but this repo's
-scripts plus the one manual prerequisite below. Content/ and Saved/OpenArena/
-{assets,staging,staging_maps} are entirely machine-generated and git-ignored
-by design - if this script can't rebuild them from scratch, something in the
-pipeline silently started depending on hand-edited state, which is exactly
-the anti-pattern this project's "everything regenerable from scripts" rule
-exists to catch (see PLAN_OA_INTEGRATION.md's extract_oa_pk3.py bug for a
-real example of this happening once already).
+WARNING: deletes Content/ and Saved/OpenArena/{assets,staging,staging_maps}.
+It preserves the original pk3 archives under Saved/OpenArena/zip/.
 
-Prerequisite (the one manual step - GPLv2 assets are never committed):
-    Saved/OpenArena/zip/openarena-0.8.8/baseoa/*.pk3
-This script never touches Saved/OpenArena/zip/ - that's the source, not an
-output.
+Imports base OpenArena assets/maps, builds the explicitly listed base levels,
+applies the original presentation stage and runs headless mode smoke checks.
+It does not generate the modern native roster, training center, runtime asset
+manifest or stable PSO coverage. See docs/CONTENT_PIPELINE.md for dependencies.
+Do not run this on a working modernized content set to refresh a single asset.
 
-A second, separate manual-prerequisite category exists for AI-generated props
-(see .docs/PLAN_HYWORLD_INTEGRATION.md): Saved/Hunyuan3D/staging/ is populated
-by Tools/stage_hunyuan3d.py, which requires a whole separate local install
-(Hunyuan3D-2.0, its own Python env with a running Gradio server) that this
-script does not set up, does not invoke, and never will - same reasoning as
-the OA pk3 prerequisite (an external, heavyweight, non-reproducible-from-this-
-repo dependency). This script's regen loop does NOT stage new AI props; it
-only re-imports whatever is already staged, via Tools/ImportHunyuan3DProps.py.
+Prerequisite: Saved/OpenArena/zip/openarena-0.8.8/baseoa/*.pk3.
+Usage: python Tools/regen_all.py [--quick]
+--quick reduces the imported map set; it still resets the same directories.
 
-Usage:
-    python Tools/regen_all.py            # full regen: all 11 models, every extracted map
-    python Tools/regen_all.py --quick     # reduced map set, for iterating on this script itself
-
-Aborts on the first stage that fails (non-zero exit or a crash signature in
-its output), printing the tail of that stage's output. Per-item import
-failures (a single map or model failing to import) are logged by the
-underlying scripts but do NOT abort the run - that's this project's
-established "batch resilience, log don't block" policy (see the B3/C3
-milestone) - only a crash or non-zero process exit does.
+Aborts on a stage crash/nonzero exit. Per-item import failures can still be
+logged without a nonzero exit; review them before accepting the generated set.
 """
 import glob
 import json
