@@ -18,7 +18,7 @@ class ARENAAI_API UArenaBotSubsystem : public UWorldSubsystem
 public:
 	virtual void OnWorldBeginPlay(UWorld& InWorld) override;
 
-	void SpawnBots(int32 Count, int32 Skill);
+	void SpawnBots(int32 Count, int32 Skill, bool bPassive = false);
 
 private:
 	FTimerHandle AutoFillTimerHandle;

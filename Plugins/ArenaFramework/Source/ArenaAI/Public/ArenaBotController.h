@@ -39,6 +39,11 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Arena|Bot", meta = (ClampMin = "1", ClampMax = "5"))
 	int32 Skill = 3;
 
+	// Target dummy: stand still, never aim or fire (test-range maps,
+	// ?passivebots on the travel URL). Still takes damage and respawns.
+	UPROPERTY(EditAnywhere, Category = "Arena|Bot")
+	bool bPassive = false;
+
 protected:
 	enum class EBotState : uint8 { Collect, Engage, Chase };
 

@@ -7,11 +7,31 @@
 #include "GameFramework/PlayerStart.h"
 #include "Kismet/GameplayStatics.h"
 #include "Modes/ArenaGameState.h"
+#include "NavigationSystem.h"
 #include "Settings/ArenaDeveloperSettings.h"
 #include "Player/ArenaCharacter.h"
 #include "Player/ArenaDebugHUD.h"
 #include "Player/ArenaPlayerController.h"
 #include "Player/ArenaPlayerState.h"
+
+namespace
+{
+	// Quick-jump to the offline weapon test range (Tools/CreateTestRange.py):
+	// endless FFA, no warmup, 2 stationary target-dummy bots. Works from any
+	// map including the main menu.
+	FAutoConsoleCommandWithWorldAndArgs GTestRangeCommand(
+		TEXT("Arena.TestRange"),
+		TEXT("Opens L_TestRange offline: 2 passive target bots, all weapons, no limits."),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda(
+			[](const TArray<FString>& Args, UWorld* World)
+			{
+				if (World)
+				{
+					UGameplayStatics::OpenLevel(World, TEXT("/Game/Arena/Maps/L_TestRange"), true,
+						TEXT("game=ffa?bots=2?botskill=1?passivebots?warmup=0?fraglimit=0?timelimit=0"));
+				}
+			}));
+}
 
 AArenaGameMode::AArenaGameMode(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer)
@@ -49,6 +69,20 @@ void AArenaGameMode::RequestImmediateRestart()
 	{
 		GetWorldTimerManager().ClearTimer(RestartTimerHandle);
 		TravelToRestart();
+	}
+}
+
+void AArenaGameMode::StartPlay()
+{
+	Super::StartPlay();
+
+	// Script-authored maps ship with an EMPTY saved navmesh (headless authoring never
+	// bakes tiles) and Dynamic runtime generation only rebuilds dirtied areas, so
+	// without this every bot path fails ("start point not on navmesh") and bots
+	// freeze at spawn. Kick a full build once the world is up.
+	if (UNavigationSystemV1* NavSys = FNavigationSystem::GetCurrent<UNavigationSystemV1>(GetWorld()))
+	{
+		NavSys->Build();
 	}
 }
 
@@ -334,10 +368,35 @@ void AArenaGameMode::TravelToRestart()
 
 AActor* AArenaGameMode::ChoosePlayerStart_Implementation(AController* Player)
 {
+	const AArenaPlayerState* ArenaPS = Player ? Player->GetPlayerState<AArenaPlayerState>() : nullptr;
+
+	// Starts tagged "PassiveBot" are reserved for target-dummy bots (test-range
+	// maps): passive bots spawn only there when any exist, everyone else never does.
+	static const FName PassiveBotTag(TEXT("PassiveBot"));
+	const bool bWantsPassiveStart = ArenaPS && ArenaPS->bPassiveBot;
+	bool bTaggedStartsExist = false;
+	if (bWantsPassiveStart)
+	{
+		for (TActorIterator<APlayerStart> It(GetWorld()); It; ++It)
+		{
+			if (It->PlayerStartTag == PassiveBotTag)
+			{
+				bTaggedStartsExist = true;
+				break;
+			}
+		}
+	}
+
 	TArray<APlayerStart*> Candidates;
 	for (TActorIterator<APlayerStart> It(GetWorld()); It; ++It)
 	{
 		APlayerStart* Start = *It;
+
+		const bool bTagged = Start->PlayerStartTag == PassiveBotTag;
+		if (bWantsPassiveStart && bTaggedStartsExist ? !bTagged : bTagged)
+		{
+			continue;
+		}
 
 		// Skip occupied spots (Q3 avoids telefrags at selection time).
 		bool bOccupied = false;
@@ -361,7 +420,6 @@ AActor* AArenaGameMode::ChoosePlayerStart_Implementation(AController* Player)
 		return Super::ChoosePlayerStart_Implementation(Player); // all occupied: engine fallback
 	}
 
-	const AArenaPlayerState* ArenaPS = Player ? Player->GetPlayerState<AArenaPlayerState>() : nullptr;
 	if (!ArenaPS || !ArenaPS->bHasDeathLocation)
 	{
 		return Candidates[FMath::RandRange(0, Candidates.Num() - 1)]; // initial spawn

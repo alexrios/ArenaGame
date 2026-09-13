@@ -302,6 +302,11 @@ void AArenaBotController::Think()
 	{
 		return;
 	}
+	if (bPassive)
+	{
+		StopMovement();
+		return;
+	}
 	const float Now = GetWorld()->GetTimeSeconds();
 
 	// CTF: flag carriers flee home and never stop to fight (Q3 carrier behavior).

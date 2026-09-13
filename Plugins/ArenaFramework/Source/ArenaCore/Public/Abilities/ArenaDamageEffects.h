@@ -52,6 +52,12 @@ public:
 	 */
 	static void ApplyKnockback(AActor* Victim, const FVector& Direction, float Damage);
 
+	/**
+	 * Pure math portion of ApplyKnockback. Factored out so the constants and clamp
+	 * behavior can be unit-tested without spawning a character / movement component.
+	 */
+	static void ComputeKnockback(const FVector& Direction, float Damage, FVector& OutVelocity, float& OutLockoutSeconds);
+
 	// The source's current damage-output multiplier (Quad = 3x, 1.0 base) -
 	// combine with base damage before ApplyKnockback. Null SourceASC (world
 	// damage) is always 1.0.

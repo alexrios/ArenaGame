@@ -104,6 +104,10 @@ public:
 	FVector LastDeathLocation = FVector::ZeroVector;
 	bool bHasDeathLocation = false;
 
+	// Server-only: set by ArenaBotSubsystem for target-dummy bots (?passivebots).
+	// Spawn selection routes these onto PlayerStarts tagged "PassiveBot".
+	bool bPassiveBot = false;
+
 private:
 	bool bDecayApplied = false;
 

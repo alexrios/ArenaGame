@@ -60,7 +60,7 @@ if unreal.EditorAssetLibrary.does_asset_exist(LEVEL_PATH):
         unreal.DirectionalLight, unreal.SkyLight, unreal.SkyAtmosphere,
         unreal.ArenaJumpPad, unreal.ArenaTeleporter, unreal.ArenaTeleportDestination,
         unreal.ArenaHurtVolume, unreal.ArenaMoverPlatform, unreal.ArenaPickupSpawner,
-        unreal.NavMeshBoundsVolume, unreal.RecastNavMesh,
+        unreal.NavMeshBoundsVolume,
     )
     for actor in list(eas.get_all_level_actors()):
         if isinstance(actor, destroy_types):
@@ -109,7 +109,9 @@ make_pickup("P_W_Shotgun", (-900, -800, 60), unreal.ArenaID_WeaponShotgun)
 make_pickup("P_W_Plasma", (900, 800, 60), unreal.ArenaID_WeaponPlasmaGun)
 make_pickup("P_W_Grenade", (-1800, 200, 460), unreal.ArenaID_WeaponGrenadeLauncher)
 make_pickup("P_RA_EastTower", (1800, -200, 460), unreal.ArenaID_RedArmor)
-make_pickup("P_YA_DeckWest", (-900, 800, 60), unreal.ArenaID_YellowArmor)
+# NOT at (-900, 800): that is inside the teleporter trigger (150x150 footprint) -
+# players got teleported before they could grab the armor.
+make_pickup("P_YA_DeckWest", (-500, 800, 60), unreal.ArenaID_YellowArmor)
 make_pickup("P_Mega_Isle", (1200, -2600, 360), unreal.ArenaID_MegaHealth)
 make_pickup("P_Quad_DeckSouth", (0, -800, 60), unreal.ArenaID_Quad)
 make_pickup("P_H25_West", (-1600, 400, 460), unreal.ArenaID_Health25)
@@ -127,6 +129,11 @@ for i, (x, y) in enumerate(starts):
 # --- Navigation --------------------------------------------------------------------
 nav = spawn(unreal.NavMeshBoundsVolume, "NavBounds", vec(0, -400, 200))
 nav.set_actor_scale3d(vec(35, 40, 12))  # covers deck/towers/perch/isle
+# Headless authoring saves an empty navmesh and runtime Dynamic generation never does a
+# full build - force a rebuild on load so bots can path (see CreateCTFArena.py).
+for a in eas.get_all_level_actors():
+    if a.get_class().get_name() == "RecastNavMesh":
+        a.set_editor_property("force_rebuild_on_load", True)
 
 # --- Lighting (fully dynamic; no lighting builds ever) --------------------------------
 sun = spawn(unreal.DirectionalLight, "Sun", vec(0, 0, 3000), rot(pitch=-55, yaw=45))

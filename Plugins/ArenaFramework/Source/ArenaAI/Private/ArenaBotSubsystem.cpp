@@ -22,7 +22,12 @@ namespace
 	struct FBotCast { const TCHAR* Name; const TCHAR* Model; };
 	const FBotCast BotCast[] = {
 		{ TEXT("Sarge"), TEXT("sarge") },
-		{ TEXT("Angelyss"), TEXT("angelyss") },
+		// Angelyss is deliberately absent: the only angelyss geometry in any
+		// available pk3 is the pak2-players-mature nude mesh (the regular
+		// pak2-players has no angelyss .md3 at all), and no skin variant adds
+		// clothed geometry - bots shouldn't randomly spawn as it. The model
+		// stays imported for players who pick it on purpose.
+		{ TEXT("Angelyss"), TEXT("sorceress") },
 		{ TEXT("Major"), TEXT("major") },
 		{ TEXT("Gargoyle"), TEXT("gargoyle") },
 		{ TEXT("Grism"), TEXT("sarge") },
@@ -73,19 +78,25 @@ void UArenaBotSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 	const TCHAR* SkillOption = InWorld.URL.GetOption(TEXT("botskill="), nullptr);
 	const int32 AutoFill = BotsOption ? FCString::Atoi(BotsOption) : Settings->BotCount;
 	const int32 Skill = SkillOption ? FCString::Atoi(SkillOption) : Settings->BotSkill;
+	// ?passivebots makes every auto-filled bot a stationary target dummy
+	// (test-range maps - see Tools/CreateTestRange.py). L_TestRange is always
+	// passive so a plain editor Play (no travel URL options) gets standing
+	// dummies instead of wandering bots - the whole point of the range.
+	const bool bPassive = InWorld.URL.HasOption(TEXT("passivebots"))
+		|| InWorld.GetMapName().Contains(TEXT("L_TestRange"));
 
 	if (AutoFill > 0)
 	{
 		InWorld.GetTimerManager().SetTimer(AutoFillTimerHandle,
-			FTimerDelegate::CreateWeakLambda(this, [this, AutoFill, Skill]()
+			FTimerDelegate::CreateWeakLambda(this, [this, AutoFill, Skill, bPassive]()
 			{
-				SpawnBots(AutoFill, Skill);
+				SpawnBots(AutoFill, Skill, bPassive);
 			}),
 			2.0f, false);
 	}
 }
 
-void UArenaBotSubsystem::SpawnBots(int32 Count, int32 Skill)
+void UArenaBotSubsystem::SpawnBots(int32 Count, int32 Skill, bool bPassive)
 {
 	AArenaGameMode* GameMode = GetWorld()->GetAuthGameMode<AArenaGameMode>();
 	if (!GameMode)
@@ -101,8 +112,10 @@ void UArenaBotSubsystem::SpawnBots(int32 Count, int32 Skill)
 			continue;
 		}
 		Bot->Skill = FMath::Clamp(Skill, 1, 5);
+		Bot->bPassive = bPassive;
 		if (AArenaPlayerState* PS = Bot->GetPlayerState<AArenaPlayerState>())
 		{
+			PS->bPassiveBot = bPassive;
 			const int32 CastIndex = BotsSpawned % UE_ARRAY_COUNT(BotCast);
 			const FBotCast& Cast = BotCast[CastIndex];
 			PS->SetPlayerName(FString::Printf(TEXT("%s (bot)"), Cast.Name));

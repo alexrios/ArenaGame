@@ -48,7 +48,7 @@ if unreal.EditorAssetLibrary.does_asset_exist(LEVEL_PATH):
         unreal.DirectionalLight, unreal.SkyLight, unreal.SkyAtmosphere,
         unreal.ArenaJumpPad, unreal.ArenaTeleporter, unreal.ArenaTeleportDestination,
         unreal.ArenaHurtVolume, unreal.ArenaMoverPlatform, unreal.ArenaPickupSpawner,
-        unreal.NavMeshBoundsVolume, unreal.RecastNavMesh, unreal.ArenaFlag,
+        unreal.NavMeshBoundsVolume, unreal.ArenaFlag,
     )
     for actor in list(eas.get_all_level_actors()):
         if isinstance(actor, destroy_types):
@@ -101,9 +101,21 @@ make_pickup("P_H25_Blue", (3000, 1200, 60), unreal.ArenaID_Health25)
 make_pickup("P_A_Rockets_Red", (-2300, 0, 60), unreal.ArenaID_AmmoRockets)
 make_pickup("P_A_Rockets_Blue", (2300, 0, 60), unreal.ArenaID_AmmoRockets)
 
+# --- Void: kill volume far below the field (knockback off the edge = death, like Q3) ---
+void = spawn(unreal.ArenaHurtVolume, "KillVolume_TheVoid", vec(0, 0, -1500))
+void.set_editor_property("instant_kill", True)
+void.get_editor_property("trigger_volume").set_editor_property("box_extent", vec(20000, 20000, 200))
+
 # --- Navigation + lighting -------------------------------------------------------------
 nav = spawn(unreal.NavMeshBoundsVolume, "NavBounds", vec(0, 0, 300))
 nav.set_actor_scale3d(vec(70, 30, 10))
+# Headless authoring never bakes navmesh tiles into the saved map, and runtime Dynamic
+# generation only rebuilds DIRTIED areas - an empty saved navmesh stays empty in -game
+# (verified: every bot MoveTo failed with "start point not on navmesh"). Force a full
+# rebuild on load so bots can path at all.
+for a in eas.get_all_level_actors():
+    if a.get_class().get_name() == "RecastNavMesh":
+        a.set_editor_property("force_rebuild_on_load", True)
 
 sun = spawn(unreal.DirectionalLight, "Sun", vec(0, 0, 3000), rot(pitch=-55, yaw=30))
 sun_comp = sun.get_editor_property("directional_light_component")

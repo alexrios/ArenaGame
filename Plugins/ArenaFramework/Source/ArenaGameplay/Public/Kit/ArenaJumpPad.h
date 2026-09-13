@@ -31,9 +31,11 @@ public:
 	UPROPERTY(EditInstanceOnly, Category = "Arena|JumpPad")
 	TObjectPtr<AActor> ApexTarget;
 
-protected:
+public:
 	// Solves Q3's AimAtTarget for a launcher at StartLocation under Gravity (positive uu/s^2).
 	static FVector SolveLaunchVelocity(const FVector& StartLocation, const FVector& Apex, float Gravity);
+
+protected:
 
 	UPROPERTY(VisibleAnywhere, Category = "Arena|JumpPad")
 	TObjectPtr<UBoxComponent> TriggerVolume;

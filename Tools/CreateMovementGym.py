@@ -24,7 +24,7 @@ def clear_existing_level():
         unreal.DirectionalLight, unreal.SkyLight, unreal.SkyAtmosphere,
         unreal.ArenaJumpPad, unreal.ArenaTeleporter, unreal.ArenaTeleportDestination,
         unreal.ArenaHurtVolume, unreal.ArenaMoverPlatform, unreal.ArenaPickupSpawner,
-        unreal.NavMeshBoundsVolume, unreal.RecastNavMesh,
+        unreal.NavMeshBoundsVolume,
     )
     for actor in list(eas.get_all_level_actors()):
         if isinstance(actor, destroy_types):
@@ -169,6 +169,11 @@ for i, (x, y) in enumerate(((0, 0), (250, 250), (-250, -250),
 # --- Navigation: bounds volume covering the whole gym (runtime-generated mesh) -----
 nav = spawn(unreal.NavMeshBoundsVolume, "NavBounds", vec(1000, 0, 500))
 nav.set_actor_scale3d(vec(60, 25, 15))  # 12000 x 5000 x 3000 around the playfield
+# Headless authoring saves an empty navmesh and runtime Dynamic generation never does a
+# full build - force a rebuild on load so bots can path (see CreateCTFArena.py).
+for a in eas.get_all_level_actors():
+    if a.get_class().get_name() == "RecastNavMesh":
+        a.set_editor_property("force_rebuild_on_load", True)
 
 # --- Lighting ----------------------------------------------------------------------
 sun = spawn(unreal.DirectionalLight, "Sun", vec(0, 0, 2000), rot(pitch=-50, yaw=30))

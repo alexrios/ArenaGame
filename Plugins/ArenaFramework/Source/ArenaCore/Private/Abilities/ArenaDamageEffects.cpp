@@ -58,6 +58,13 @@ void UArenaCombatStatics::ApplyArenaDamage(
 	EffectiveSource->ApplyGameplayEffectSpecToTarget(*SpecHandle.Data, TargetASC);
 }
 
+void UArenaCombatStatics::ComputeKnockback(const FVector& Direction, float Damage, FVector& OutVelocity, float& OutLockoutSeconds)
+{
+	const float Knockback = FMath::Min(Damage, 200.0f);
+	OutVelocity = Direction.GetSafeNormal() * 15.625f * Knockback;
+	OutLockoutSeconds = FMath::Clamp(2.0f * Knockback, 50.0f, 200.0f) / 1000.0f;
+}
+
 void UArenaCombatStatics::ApplyKnockback(AActor* Victim, const FVector& Direction, float Damage)
 {
 	const ACharacter* Character = Cast<ACharacter>(Victim);
@@ -73,9 +80,9 @@ void UArenaCombatStatics::ApplyKnockback(AActor* Victim, const FVector& Directio
 		return;
 	}
 
-	const float Knockback = FMath::Min(Damage, 200.0f);
-	const FVector Velocity = Direction.GetSafeNormal() * 15.625f * Knockback;
-	const float LockoutSeconds = FMath::Clamp(2.0f * Knockback, 50.0f, 200.0f) / 1000.0f;
+	FVector Velocity;
+	float LockoutSeconds;
+	ComputeKnockback(Direction, Damage, Velocity, LockoutSeconds);
 
 	MoveComp->AddArenaImpulse(Velocity, /*bReplaceVelocity=*/false, LockoutSeconds);
 }
