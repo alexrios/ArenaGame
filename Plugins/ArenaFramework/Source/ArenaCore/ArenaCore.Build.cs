@@ -20,5 +20,6 @@ public class ArenaCore : ModuleRules
 			"DeveloperSettings",
 			"NetCore"
 		});
+		PrivateDependencyModuleNames.Add("RenderCore");
 	}
 }

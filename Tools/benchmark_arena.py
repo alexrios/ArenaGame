@@ -7,6 +7,7 @@ from analyze_arena_csv import summarize
 p=argparse.ArgumentParser();p.add_argument('executable');p.add_argument('--output',required=True);p.add_argument('--frames',type=int,default=4800);p.add_argument('--warmup',type=int,default=1200)
 p.add_argument('--width',type=int,default=1920);p.add_argument('--height',type=int,default=1080);p.add_argument('--profiles',nargs='+',default=['Competitive','Balanced','Quality'])
 p.add_argument('--map',choices=['CTF_Face','DM_Crossfire','L_TrainingCenter'],default='CTF_Face');p.add_argument('--roster',action='store_true');p.add_argument('--native-rig',type=int,choices=[0,1],default=1)
+p.add_argument('--require-prepared',action='store_true',help='Require the runtime presentation manifest to be resident before gameplay')
 p.add_argument('--shadow-method',choices=['preset','conventional','virtual'],default='preset')
 p.add_argument('--camera',nargs=6,type=float,metavar=('X','Y','Z','PITCH','YAW','ROLL'),help='Reproducible BugItGo camera; overrides the map default')
 a=p.parse_args();exe=pathlib.Path(a.executable).resolve();out=pathlib.Path(a.output).resolve();out.mkdir(parents=True,exist_ok=True)
@@ -31,7 +32,7 @@ for name in a.profiles:
     capture_commands=setup+'800:Shot filename='+str(out/(name+'_view_'))
     args=[str(exe),map_url,'-RenderOffscreen','-csvNoProcessingThread','-csvAllCategoriesDisabled','-csvCategories=GLOBAL','-unattended','-nosound','-windowed',f'-ResX={a.width}',f'-ResY={a.height}',
       f'-csvCaptureFrames={a.frames}','-csvGpuStats','-csvCompression=0','-ExitAfterCsvProfiling',f'-csvMetadata=variant={name}',
-      '-ExecCmds='+','.join(commands),'-csvExecCmds='+capture_commands,'-abslog='+str(logfile)]
+      '-ini:Engine:[SystemSettings]:Arena.Visual.NativeRig='+str(a.native_rig),'-ExecCmds='+','.join(commands),'-csvExecCmds='+capture_commands,'-abslog='+str(logfile)]
     (out/(name+'_command.json')).write_text(json.dumps(args,indent=2))
     start=time.monotonic()
     with open(out/(name+'_process.log'),'w') as log:
@@ -59,6 +60,10 @@ for name in a.profiles:
     if a.camera:
         assert 'BugItGo to: X=%.3f Y=%.3f Z=%.3f'%tuple(a.camera[:3]) in log,'Camera command did not run: '+name
     assert not re.search(r'(?:virtual shadow map|\[vsm\]|non-nanite vsm)[^\n]*overflow',log,re.I),'Virtual shadow overflow: '+name
+    if a.require_prepared:
+        assert re.search(r'\[ArenaAssets\] ready assets=\d+ elapsed_ms=',log),'Presentation resources not ready'
+        assert re.search(r'\[ArenaLoad\] world_ready .+ presentation_ready=1',log),'Gameplay started before resource preparation'
+        assert '[ArenaAssets] preparation failed' not in log and '[ArenaAssets] missing resident asset' not in log,'Presentation failure'
     result=summarize(target,a.warmup);assert result['measured_frames']==a.frames-a.warmup,result
     result.update({'width':a.width,'height':a.height,'render_scale':100,'profile':name,'scenario':'roster' if a.roster else 'training_targets' if a.map=='L_TrainingCenter' else 'ctf_bots' if a.map=='CTF_Face' else 'crossfire_bots','map':'L_TestRange' if a.roster else a.map,'shadow_method':'virtual' if virtual_shadows else 'conventional','camera':a.camera if a.camera else 'roster_fixed' if a.roster else 'crossfire_overview' if a.map=='DM_Crossfire' else 'spawn','native_rig':a.native_rig,'exit_code':process.returncode,'elapsed_seconds':time.monotonic()-start})
     assert process.returncode==0,(name,process.returncode)
