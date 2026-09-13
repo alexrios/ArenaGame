@@ -1,6 +1,7 @@
 // ArenaFramework
 
 #include "Menu/ArenaMainMenuWidget.h"
+#include "Modes/ArenaTrainingGameMode.h"
 
 #include "Blueprint/WidgetTree.h"
 #include "Components/Button.h"
@@ -55,6 +56,7 @@ void UArenaMainMenuWidget::BuildMainPage(UVerticalBox* Page)
 	AddTitle(Page, TEXT("ARENA"), 48);
 
 	MakeButton(Page, TEXT("Play"), GET_FUNCTION_NAME_CHECKED(UArenaMainMenuWidget, OnPlay));
+	MakeButton(Page, TEXT("Training Center"), GET_FUNCTION_NAME_CHECKED(UArenaMainMenuWidget, OnTraining));
 
 	UHorizontalBox* JoinRow = WidgetTree->ConstructWidget<UHorizontalBox>();
 	IpBox = WidgetTree->ConstructWidget<UEditableTextBox>();
@@ -190,6 +192,11 @@ void UArenaMainMenuWidget::BuildCreatePage(UVerticalBox* Page)
 
 	MakeButton(Page, TEXT("Start"), GET_FUNCTION_NAME_CHECKED(UArenaMainMenuWidget, OnStart));
 	MakeButton(Page, TEXT("Back"), GET_FUNCTION_NAME_CHECKED(UArenaMainMenuWidget, OnBack));
+}
+
+void UArenaMainMenuWidget::OnTraining()
+{
+	AArenaTrainingGameMode::OpenTraining(this);
 }
 
 void UArenaMainMenuWidget::OnPlay()

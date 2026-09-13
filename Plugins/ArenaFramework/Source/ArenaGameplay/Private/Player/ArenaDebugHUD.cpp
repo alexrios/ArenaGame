@@ -17,6 +17,7 @@
 #include "GameFramework/GameMode.h"
 #include "GameFramework/Pawn.h"
 #include "Modes/ArenaGameState.h"
+#include "Modes/ArenaTrainingGameMode.h"
 #include "Player/ArenaCharacter.h"
 #include "Player/ArenaPlayerState.h"
 #include "Settings/ArenaGameUserSettings.h"
@@ -248,6 +249,12 @@ void AArenaDebugHUD::DrawStatusCluster(const APawn* Pawn)
 
 void AArenaDebugHUD::DrawMatchInfo()
 {
+	if (const auto* Training=GetWorld()->GetAuthGameMode<AArenaTrainingGameMode>())
+	{
+		DrawTextLine(TEXT("TRAINING CENTER"), Canvas->SizeX*.5f, 24.f, FLinearColor(.4f,.85f,1.f), true, true);
+		DrawTextLine(FString::Printf(TEXT("Damage %.0f   Targets %d   |   Supplies refill automatically"),Training->TotalDamage,Training->TargetsDestroyed), Canvas->SizeX*.5f,48.f,FLinearColor::White,false,true);
+		return;
+	}
 	const AArenaGameState* GS = GetWorld()->GetGameState<AArenaGameState>();
 	if (!GS)
 	{

@@ -24,4 +24,5 @@ protected:
 	virtual FReply NativeOnKeyDown(const FGeometry& InGeometry, const FKeyEvent& InKeyEvent) override;
 
 	UFUNCTION() void OnResume();
+	UFUNCTION() void OnResetTraining();
 };

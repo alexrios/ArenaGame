@@ -135,7 +135,9 @@ void AArenaProjectile::OnHit(UPrimitiveComponent* HitComponent, AActor* OtherAct
 		return;
 	}
 
-	Explode(OtherActor, Hit.ImpactPoint);
+	// Start splash visibility outside the contact surface; a trace on the face
+	// can hit that same wall at distance zero and suppress exposed splash/rocket jumps.
+	Explode(OtherActor, Hit.ImpactPoint + Hit.ImpactNormal * 2.0f);
 }
 
 void AArenaProjectile::Explode(AActor* DirectHitActor, const FVector& Location)

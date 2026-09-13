@@ -13,7 +13,7 @@ class UWidgetSwitcher;
 
 /**
  * Front end, built entirely in C++ (no widget Blueprint assets). Two pages on
- * a switcher: the main page (Play / Join by IP / Quit) and the create-game
+ * a switcher: the main page (Play / Training Center / Join by IP / Quit) and the create-game
  * page (mode, map, bots, skill, limits, warmup -> host a listen server).
  */
 UCLASS()
@@ -35,6 +35,7 @@ protected:
 	UComboBoxString* MakeCombo(const TArray<FString>& Options, const FString& Default);
 
 	UFUNCTION() void OnPlay();
+	UFUNCTION() void OnTraining();
 	UFUNCTION() void OnBack();
 	UFUNCTION() void OnStart();
 	UFUNCTION() void OnJoin();
