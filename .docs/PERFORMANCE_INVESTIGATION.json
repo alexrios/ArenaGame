@@ -1,0 +1,802 @@
+{
+  "schema_version": 1,
+  "date": "2026-09-13",
+  "source_commit": "e24e334",
+  "engine": "5.8.2",
+  "hardware": {
+    "cpu": "Intel Core i9-14900K",
+    "gpu": "NVIDIA GeForce RTX 4090",
+    "ram_gib": 64
+  },
+  "scope": "Read-only investigation; no production optimizations applied",
+  "fps_method": {
+    "build": "Windows Development",
+    "rhi": "D3D12 SM6",
+    "quality": "Project Quality preset: Lumen, TSR 100%, VSM",
+    "width": 1920,
+    "height": 1080,
+    "offscreen": true,
+    "audio_enabled": false,
+    "editor_closed": true,
+    "warmup_frames": 1200,
+    "measured_frames": 3600,
+    "cache": "OS and driver caches retained",
+    "bots_deterministic": false
+  },
+  "vrs_ab": [
+    {
+      "file": "X:\\ue5-projects\\ArenaGame\\Saved\\PerformanceInvestigation\\VRS_1080_AB_1_1\\frames.csv",
+      "warmup_frames": 1200,
+      "measured_frames": 3600,
+      "timings_ms": {
+        "FrameTime": {
+          "mean": 4.2506397499999995,
+          "p50": 4.05525,
+          "p95": 5.3913,
+          "p99": 6.452
+        },
+        "GameThreadTime": {
+          "mean": 1.636189,
+          "p50": 1.60235,
+          "p95": 1.9234,
+          "p99": 2.535
+        },
+        "RenderThreadTime": {
+          "mean": 4.249372083333333,
+          "p50": 4.0504999999999995,
+          "p95": 5.3384,
+          "p99": 6.343
+        },
+        "RHIThreadTime": {
+          "mean": 0.9677621666666667,
+          "p50": 0.95675,
+          "p95": 1.1277,
+          "p99": 1.291
+        },
+        "GPUTime": {
+          "mean": 3.4280558888888892,
+          "p50": 3.4048499999999997,
+          "p95": 3.6739,
+          "p99": 3.8563
+        }
+      },
+      "average_fps": 235.25870429268915,
+      "p99_fps": 154.99070055796653,
+      "gpu_pass_means_ms": {},
+      "memory_mb": {
+        "PhysicalUsedMB": 1756.5617900555555,
+        "VirtualUsedMB": 4956.85578975
+      },
+      "width": 1920,
+      "height": 1080,
+      "render_scale": 100,
+      "case": "VRS_1080_AB_1_1",
+      "software_vrs": 1,
+      "exit_code": 0,
+      "elapsed": 23.98399999999674
+    },
+    {
+      "file": "X:\\ue5-projects\\ArenaGame\\Saved\\PerformanceInvestigation\\VRS_1080_AB_2_0\\frames.csv",
+      "warmup_frames": 1200,
+      "measured_frames": 3600,
+      "timings_ms": {
+        "FrameTime": {
+          "mean": 4.279523611111111,
+          "p50": 4.0950500000000005,
+          "p95": 5.5314,
+          "p99": 6.4331
+        },
+        "GameThreadTime": {
+          "mean": 1.680336611111111,
+          "p50": 1.6399499999999998,
+          "p95": 2.05,
+          "p99": 2.7351
+        },
+        "RenderThreadTime": {
+          "mean": 4.278909277777777,
+          "p50": 4.0944,
+          "p95": 5.4836,
+          "p99": 6.3854
+        },
+        "RHIThreadTime": {
+          "mean": 1.0171180277777778,
+          "p50": 0.99535,
+          "p95": 1.27,
+          "p99": 1.4083
+        },
+        "GPUTime": {
+          "mean": 3.3971419444444444,
+          "p50": 3.37635,
+          "p95": 3.6264,
+          "p99": 3.7401
+        }
+      },
+      "average_fps": 233.67086873960852,
+      "p99_fps": 155.44605244749812,
+      "gpu_pass_means_ms": {},
+      "memory_mb": {
+        "PhysicalUsedMB": 1714.1918554444446,
+        "VirtualUsedMB": 4916.201016027778
+      },
+      "width": 1920,
+      "height": 1080,
+      "render_scale": 100,
+      "case": "VRS_1080_AB_2_0",
+      "software_vrs": 0,
+      "exit_code": 0,
+      "elapsed": 23.672000000005937
+    },
+    {
+      "file": "X:\\ue5-projects\\ArenaGame\\Saved\\PerformanceInvestigation\\VRS_1080_AB_3_0\\frames.csv",
+      "warmup_frames": 1200,
+      "measured_frames": 3600,
+      "timings_ms": {
+        "FrameTime": {
+          "mean": 4.31215975,
+          "p50": 4.13125,
+          "p95": 5.5271,
+          "p99": 6.4796
+        },
+        "GameThreadTime": {
+          "mean": 1.7318186944444445,
+          "p50": 1.678,
+          "p95": 2.1581,
+          "p99": 3.0662
+        },
+        "RenderThreadTime": {
+          "mean": 4.310694472222222,
+          "p50": 4.1341,
+          "p95": 5.4882,
+          "p99": 6.3833
+        },
+        "RHIThreadTime": {
+          "mean": 1.01714675,
+          "p50": 0.9926,
+          "p95": 1.2743,
+          "p99": 1.4247
+        },
+        "GPUTime": {
+          "mean": 3.4016007499999996,
+          "p50": 3.3775,
+          "p95": 3.6389,
+          "p99": 3.8388
+        }
+      },
+      "average_fps": 231.90235473071237,
+      "p99_fps": 154.33051422927343,
+      "gpu_pass_means_ms": {},
+      "memory_mb": {
+        "PhysicalUsedMB": 1632.8367190833333,
+        "VirtualUsedMB": 4838.0765295
+      },
+      "width": 1920,
+      "height": 1080,
+      "render_scale": 100,
+      "case": "VRS_1080_AB_3_0",
+      "software_vrs": 0,
+      "exit_code": 0,
+      "elapsed": 24.203999999997905
+    },
+    {
+      "file": "X:\\ue5-projects\\ArenaGame\\Saved\\PerformanceInvestigation\\VRS_1080_AB_4_1\\frames.csv",
+      "warmup_frames": 1200,
+      "measured_frames": 3600,
+      "timings_ms": {
+        "FrameTime": {
+          "mean": 4.29226,
+          "p50": 4.150449999999999,
+          "p95": 5.3059,
+          "p99": 6.3593
+        },
+        "GameThreadTime": {
+          "mean": 1.7119018055555555,
+          "p50": 1.6584500000000002,
+          "p95": 2.0961,
+          "p99": 2.8245
+        },
+        "RenderThreadTime": {
+          "mean": 4.2916065,
+          "p50": 4.1454,
+          "p95": 5.2747,
+          "p99": 6.2935
+        },
+        "RHIThreadTime": {
+          "mean": 1.0116394166666667,
+          "p50": 0.9897,
+          "p95": 1.2503,
+          "p99": 1.3688
+        },
+        "GPUTime": {
+          "mean": 3.4238765,
+          "p50": 3.3944,
+          "p95": 3.6591,
+          "p99": 3.8577
+        }
+      },
+      "average_fps": 232.9774990331434,
+      "p99_fps": 157.25001179375087,
+      "gpu_pass_means_ms": {},
+      "memory_mb": {
+        "PhysicalUsedMB": 1594.1490501944445,
+        "VirtualUsedMB": 4794.731506055556
+      },
+      "width": 1920,
+      "height": 1080,
+      "render_scale": 100,
+      "case": "VRS_1080_AB_4_1",
+      "software_vrs": 1,
+      "exit_code": 0,
+      "elapsed": 24.23399999999674
+    },
+    {
+      "file": "X:\\ue5-projects\\ArenaGame\\Saved\\PerformanceInvestigation\\VRS_1080_AB_5_1\\frames.csv",
+      "warmup_frames": 1200,
+      "measured_frames": 3600,
+      "timings_ms": {
+        "FrameTime": {
+          "mean": 4.533470055555556,
+          "p50": 4.4262,
+          "p95": 5.7352,
+          "p99": 6.5451
+        },
+        "GameThreadTime": {
+          "mean": 1.712520972222222,
+          "p50": 1.6616499999999998,
+          "p95": 2.0761,
+          "p99": 2.8995
+        },
+        "RenderThreadTime": {
+          "mean": 4.532089777777777,
+          "p50": 4.4209499999999995,
+          "p95": 5.6394,
+          "p99": 6.3599
+        },
+        "RHIThreadTime": {
+          "mean": 0.9857850833333334,
+          "p50": 0.97325,
+          "p95": 1.1623,
+          "p99": 1.3195
+        },
+        "GPUTime": {
+          "mean": 3.4226630555555553,
+          "p50": 3.39705,
+          "p95": 3.647,
+          "p99": 3.7716
+        }
+      },
+      "average_fps": 220.58158270496276,
+      "p99_fps": 152.78605368901927,
+      "gpu_pass_means_ms": {},
+      "memory_mb": {
+        "PhysicalUsedMB": 1618.5039272777778,
+        "VirtualUsedMB": 4827.763698138889
+      },
+      "width": 1920,
+      "height": 1080,
+      "render_scale": 100,
+      "case": "VRS_1080_AB_5_1",
+      "software_vrs": 1,
+      "exit_code": 0,
+      "elapsed": 25
+    },
+    {
+      "file": "X:\\ue5-projects\\ArenaGame\\Saved\\PerformanceInvestigation\\VRS_1080_AB_6_0\\frames.csv",
+      "warmup_frames": 1200,
+      "measured_frames": 3600,
+      "timings_ms": {
+        "FrameTime": {
+          "mean": 4.490063722222223,
+          "p50": 4.39455,
+          "p95": 5.6088,
+          "p99": 6.5218
+        },
+        "GameThreadTime": {
+          "mean": 1.7216466388888887,
+          "p50": 1.6693,
+          "p95": 2.1407,
+          "p99": 2.9359
+        },
+        "RenderThreadTime": {
+          "mean": 4.489294472222222,
+          "p50": 4.384499999999999,
+          "p95": 5.5069,
+          "p99": 6.3667
+        },
+        "RHIThreadTime": {
+          "mean": 0.9852465833333334,
+          "p50": 0.9727,
+          "p95": 1.1712,
+          "p99": 1.3121
+        },
+        "GPUTime": {
+          "mean": 3.382217638888889,
+          "p50": 3.362,
+          "p95": 3.6043,
+          "p99": 3.7346
+        }
+      },
+      "average_fps": 222.71398845651123,
+      "p99_fps": 153.33190223557915,
+      "gpu_pass_means_ms": {},
+      "memory_mb": {
+        "PhysicalUsedMB": 1567.3259319166666,
+        "VirtualUsedMB": 4763.208463861111
+      },
+      "width": 1920,
+      "height": 1080,
+      "render_scale": 100,
+      "case": "VRS_1080_AB_6_0",
+      "software_vrs": 0,
+      "exit_code": 0,
+      "elapsed": 25.422000000005937
+    }
+  ],
+  "other_scenes": [
+    {
+      "file": "X:\\ue5-projects\\ArenaGame\\Saved\\PerformanceInvestigation\\Quality1080_L_TrainingCenter\\Quality.csv",
+      "warmup_frames": 1200,
+      "measured_frames": 3600,
+      "timings_ms": {
+        "FrameTime": {
+          "mean": 4.606891083333333,
+          "p50": 4.4999,
+          "p95": 6.0892,
+          "p99": 6.8915
+        },
+        "GameThreadTime": {
+          "mean": 1.4274958055555556,
+          "p50": 1.3764500000000002,
+          "p95": 1.7095,
+          "p99": 2.6506
+        },
+        "RenderThreadTime": {
+          "mean": 4.606109694444445,
+          "p50": 4.4902999999999995,
+          "p95": 6.0303,
+          "p99": 6.7049
+        },
+        "RHIThreadTime": {
+          "mean": 0.9074208055555555,
+          "p50": 0.8807,
+          "p95": 1.1822,
+          "p99": 1.3176
+        },
+        "GPUTime": {
+          "mean": 3.348200138888889,
+          "p50": 3.3246,
+          "p95": 3.5974,
+          "p99": 3.9142
+        }
+      },
+      "average_fps": 217.06612592118117,
+      "p99_fps": 145.10629035768702,
+      "gpu_pass_means_ms": {},
+      "memory_mb": {
+        "PhysicalUsedMB": 1563.0397242222223,
+        "VirtualUsedMB": 4750.609450694445
+      },
+      "width": 1920,
+      "height": 1080,
+      "render_scale": 100,
+      "profile": "Quality",
+      "scenario": "training_targets",
+      "map": "L_TrainingCenter",
+      "shadow_method": "virtual",
+      "camera": "spawn",
+      "native_rig": 1,
+      "exit_code": 0,
+      "elapsed_seconds": 25.40700000000652
+    },
+    {
+      "file": "X:\\ue5-projects\\ArenaGame\\Saved\\PerformanceInvestigation\\Quality1080_DM_Crossfire\\Quality.csv",
+      "warmup_frames": 1200,
+      "measured_frames": 3600,
+      "timings_ms": {
+        "FrameTime": {
+          "mean": 4.437885055555555,
+          "p50": 4.3103,
+          "p95": 5.3053,
+          "p99": 5.9352
+        },
+        "GameThreadTime": {
+          "mean": 1.8916249722222223,
+          "p50": 1.8324,
+          "p95": 2.3482,
+          "p99": 2.795
+        },
+        "RenderThreadTime": {
+          "mean": 4.436631027777778,
+          "p50": 4.30605,
+          "p95": 5.2752,
+          "p99": 5.8723
+        },
+        "RHIThreadTime": {
+          "mean": 1.066639638888889,
+          "p50": 1.0452,
+          "p95": 1.269,
+          "p99": 1.4599
+        },
+        "GPUTime": {
+          "mean": 3.3715540833333333,
+          "p50": 3.3531500000000003,
+          "p95": 3.5875,
+          "p99": 3.657
+        }
+      },
+      "average_fps": 225.33255987514875,
+      "p99_fps": 168.48631891090443,
+      "gpu_pass_means_ms": {},
+      "memory_mb": {
+        "PhysicalUsedMB": 1601.0419392222223,
+        "VirtualUsedMB": 4805.303631638889
+      },
+      "width": 1920,
+      "height": 1080,
+      "render_scale": 100,
+      "profile": "Quality",
+      "scenario": "crossfire_bots",
+      "map": "DM_Crossfire",
+      "shadow_method": "virtual",
+      "camera": "crossfire_overview",
+      "native_rig": 1,
+      "exit_code": 0,
+      "elapsed_seconds": 23.828999999997905
+    }
+  ],
+  "loading": {
+    "viewport_width": 888,
+    "viewport_height": 500,
+    "metric": "spawn timestamp to native LoadMap completion; not first interactive frame",
+    "runs": [
+      {
+        "map": "L_MainMenu",
+        "repeat": 1,
+        "exit_code": 0,
+        "process_seconds": 6.35899999999674,
+        "spawn_to_map_ready_ms": 1410.5558395385742,
+        "map_load_ms": 88.76,
+        "flush_async_loading_calls": 1,
+        "cache_state": "OS/driver cache retained; not cold-cache",
+        "audio": "disabled"
+      },
+      {
+        "map": "L_TrainingCenter",
+        "repeat": 1,
+        "exit_code": 0,
+        "process_seconds": 6.2189999999973224,
+        "spawn_to_map_ready_ms": 1370.7304000854492,
+        "map_load_ms": 85.964,
+        "flush_async_loading_calls": 5,
+        "cache_state": "OS/driver cache retained; not cold-cache",
+        "audio": "disabled"
+      },
+      {
+        "map": "CTF_Face",
+        "repeat": 1,
+        "exit_code": 0,
+        "process_seconds": 5.76600000000326,
+        "spawn_to_map_ready_ms": 1454.2756080627441,
+        "map_load_ms": 154.257,
+        "flush_async_loading_calls": 8,
+        "cache_state": "OS/driver cache retained; not cold-cache",
+        "audio": "disabled"
+      },
+      {
+        "map": "DM_Crossfire",
+        "repeat": 1,
+        "exit_code": 0,
+        "process_seconds": 6.389999999999418,
+        "spawn_to_map_ready_ms": 1411.4820957183838,
+        "map_load_ms": 112.797,
+        "flush_async_loading_calls": 6,
+        "cache_state": "OS/driver cache retained; not cold-cache",
+        "audio": "disabled"
+      },
+      {
+        "map": "L_MainMenu",
+        "repeat": 2,
+        "exit_code": 0,
+        "process_seconds": 6.235000000000582,
+        "spawn_to_map_ready_ms": 1352.341890335083,
+        "map_load_ms": 78.609,
+        "flush_async_loading_calls": 1,
+        "cache_state": "OS/driver cache retained; not cold-cache",
+        "audio": "disabled"
+      },
+      {
+        "map": "L_TrainingCenter",
+        "repeat": 2,
+        "exit_code": 0,
+        "process_seconds": 6.327999999994063,
+        "spawn_to_map_ready_ms": 1340.421438217163,
+        "map_load_ms": 50.29,
+        "flush_async_loading_calls": 5,
+        "cache_state": "OS/driver cache retained; not cold-cache",
+        "audio": "disabled"
+      },
+      {
+        "map": "CTF_Face",
+        "repeat": 2,
+        "exit_code": 0,
+        "process_seconds": 6.25,
+        "spawn_to_map_ready_ms": 1403.54323387146,
+        "map_load_ms": 113.468,
+        "flush_async_loading_calls": 8,
+        "cache_state": "OS/driver cache retained; not cold-cache",
+        "audio": "disabled"
+      },
+      {
+        "map": "DM_Crossfire",
+        "repeat": 2,
+        "exit_code": 0,
+        "process_seconds": 6.5,
+        "spawn_to_map_ready_ms": 1420.4020500183105,
+        "map_load_ms": 91.55499999999999,
+        "flush_async_loading_calls": 8,
+        "cache_state": "OS/driver cache retained; not cold-cache",
+        "audio": "disabled"
+      },
+      {
+        "map": "L_MainMenu",
+        "repeat": 3,
+        "exit_code": 0,
+        "process_seconds": 5.9060000000026776,
+        "spawn_to_map_ready_ms": 1375.2272129058838,
+        "map_load_ms": 113.823,
+        "flush_async_loading_calls": 1,
+        "cache_state": "OS/driver cache retained; not cold-cache",
+        "audio": "disabled"
+      },
+      {
+        "map": "L_TrainingCenter",
+        "repeat": 3,
+        "exit_code": 0,
+        "process_seconds": 6.375,
+        "spawn_to_map_ready_ms": 1527.9107093811035,
+        "map_load_ms": 92.556,
+        "flush_async_loading_calls": 5,
+        "cache_state": "OS/driver cache retained; not cold-cache",
+        "audio": "disabled"
+      },
+      {
+        "map": "CTF_Face",
+        "repeat": 3,
+        "exit_code": 0,
+        "process_seconds": 6.4060000000026776,
+        "spawn_to_map_ready_ms": 1427.6361465454102,
+        "map_load_ms": 149.90800000000002,
+        "flush_async_loading_calls": 5,
+        "cache_state": "OS/driver cache retained; not cold-cache",
+        "audio": "disabled"
+      },
+      {
+        "map": "DM_Crossfire",
+        "repeat": 3,
+        "exit_code": 0,
+        "process_seconds": 6.906999999991967,
+        "spawn_to_map_ready_ms": 1445.2354907989502,
+        "map_load_ms": 149.485,
+        "flush_async_loading_calls": 7,
+        "cache_state": "OS/driver cache retained; not cold-cache",
+        "audio": "disabled"
+      }
+    ]
+  },
+  "cook": {
+    "main_container_mib": 282.5,
+    "global_container_mib": 3.32,
+    "compressed_chunk_bytes": 293225639,
+    "groups": {
+      "nne_denoiser": {
+        "rows": 24,
+        "packages": 24,
+        "raw_bytes": 111255060,
+        "compressed_bytes": 103162626
+      },
+      "legacy_player_meshes": {
+        "rows": 66,
+        "packages": 66,
+        "raw_bytes": 28171322,
+        "compressed_bytes": 21371162
+      },
+      "native_characters": {
+        "rows": 55,
+        "packages": 55,
+        "raw_bytes": 2353421,
+        "compressed_bytes": 1673132
+      },
+      "review_maps": {
+        "rows": 4,
+        "packages": 4,
+        "raw_bytes": 68662,
+        "compressed_bytes": 17476
+      },
+      "shader_code": {
+        "rows": 1506,
+        "packages": 1,
+        "raw_bytes": 91526619,
+        "compressed_bytes": 91526619
+      }
+    },
+    "source": "Native IoStore commandlet; CompressedSize is not total installed footprint"
+  },
+  "pso": {
+    "validation": 2,
+    "clean_run_exit_code": 0,
+    "records": [
+      {
+        "state": "Too Late",
+        "material": "DefaultTextMaterialOpaque",
+        "pass": "DepthPass"
+      },
+      {
+        "state": "Too Late",
+        "material": "DefaultTextMaterialOpaque",
+        "pass": "BasePass"
+      },
+      {
+        "state": "Too Late",
+        "material": "WorldGridMaterial",
+        "pass": "NaniteRaster"
+      },
+      {
+        "state": "Too Late",
+        "material": "WorldGridMaterial",
+        "pass": "NaniteRaster"
+      },
+      {
+        "state": "Too Late",
+        "material": "WorldGridMaterial",
+        "pass": "NaniteRaster"
+      },
+      {
+        "state": "Too Late",
+        "material": "WorldGridMaterial",
+        "pass": "NaniteRaster"
+      },
+      {
+        "state": "Too Late",
+        "material": "WorldGridMaterial",
+        "pass": "NaniteRaster"
+      },
+      {
+        "state": "Too Late",
+        "material": "WorldGridMaterial",
+        "pass": "NaniteRaster"
+      },
+      {
+        "state": "Too Late",
+        "material": "WorldGridMaterial",
+        "pass": "NaniteRaster"
+      },
+      {
+        "state": "Missed",
+        "material": "DefaultLightFunctionMaterial",
+        "pass": "TranslucentLightingMaterialPSOCollector"
+      }
+    ]
+  },
+  "memory": {
+    "process_physical_mb": 1760.09,
+    "process_physical_peak_mb": 1802.89,
+    "rhi_non_transient_resource_mb": 2174.07,
+    "texture_streaming_pool_mb": 1000,
+    "required_mips_mb": 0.922,
+    "wanted_mips_mb": 0.922,
+    "non_streaming_mips_mb": 13.781,
+    "uncommitted_reserved_buffers_mb": 9695.688,
+    "physical_vram_residency_measured": false,
+    "measurement_forced_gc": true,
+    "run_exit_code": 0
+  },
+  "trace": {
+    "viewport": [
+      1920,
+      1080
+    ],
+    "window_seconds": [
+      8,
+      20
+    ],
+    "engine_ticks": 2874,
+    "game_exit_code": 777003,
+    "insights_export_exit_code": 0,
+    "analysis_exit_code": 0,
+    "cpu_timers": {
+      "GameThread": [
+        {
+          "name": "Game thread idle time",
+          "timer_id": "400",
+          "count": 2876,
+          "inclusive_ms": 6890.3137,
+          "exclusive_ms": 6890.3137,
+          "max_ms": 6.4559
+        },
+        {
+          "name": "UpdateCoreCsvStats_BeginFrame",
+          "timer_id": "3527",
+          "count": 2874,
+          "inclusive_ms": 962.1971,
+          "exclusive_ms": 962.1971,
+          "max_ms": 0.4711
+        },
+        {
+          "name": "HUD Time",
+          "timer_id": "3332",
+          "count": 2874,
+          "inclusive_ms": 347.0207,
+          "exclusive_ms": 215.6493,
+          "max_ms": 0.2778
+        },
+        {
+          "name": "Calc SkelMesh Bounds",
+          "timer_id": "2970",
+          "count": 115240,
+          "inclusive_ms": 68.8991,
+          "exclusive_ms": 68.8991,
+          "max_ms": 0.028
+        },
+        {
+          "name": "UpdateChildTransforms",
+          "timer_id": "3083",
+          "count": 416443,
+          "inclusive_ms": 698.9942,
+          "exclusive_ms": 68.0201,
+          "max_ms": 0.0553
+        },
+        {
+          "name": "UWorld_Tick",
+          "timer_id": "3578",
+          "count": 2874,
+          "inclusive_ms": 2174.3144,
+          "exclusive_ms": 17.7873,
+          "max_ms": 3.6302
+        },
+        {
+          "name": "STAT_RecastNavMeshGenerator_TickAsyncBuild",
+          "timer_id": "3595",
+          "count": 2874,
+          "inclusive_ms": 6.9777,
+          "exclusive_ms": 4.9004,
+          "max_ms": 0.0079
+        },
+        {
+          "name": "STAT_FinalizeAnimationUpdate_UpdateChildTransforms",
+          "timer_id": "3064",
+          "count": 22795,
+          "inclusive_ms": 39.5748,
+          "exclusive_ms": 1.0609,
+          "max_ms": 0.0438
+        }
+      ],
+      "RHIThread": [],
+      "RenderThread 0": [
+        {
+          "name": "FRDGBuilder::AllocateTransientResources",
+          "timer_id": "475",
+          "count": 7620,
+          "inclusive_ms": 812.6947,
+          "exclusive_ms": 802.1327,
+          "max_ms": 1.0836
+        },
+        {
+          "name": "SceneRenderBuilder_Render",
+          "timer_id": "3336",
+          "count": 2875,
+          "inclusive_ms": 11001.0295,
+          "exclusive_ms": 4.0007,
+          "max_ms": 7.8668
+        }
+      ]
+    },
+    "limitations": "Profiling shutdown error; separate clean runs provide FPS; queues overlap"
+  },
+  "exclusions": [
+    "Exploratory 888x500 FPS runs",
+    "VRS_Default_1 overlapped with Insights export",
+    "Loading1080 immediate screenshot failed dimensions check",
+    "Detailed trace runs excluded from clean FPS baselines",
+    "MemoryPSO1080 contains forced GC/memreport work and is excluded from FPS baselines"
+  ],
+  "artifacts_root": "Saved/PerformanceInvestigation"
+}
