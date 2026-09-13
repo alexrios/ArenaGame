@@ -43,6 +43,9 @@ void UArenaGameUserSettings::ApplyNonResolutionSettings()
     Set(TEXT("r.DefaultFeature.MotionBlur"), bMotionBlur ? 1 : 0);
     Set(TEXT("r.DynamicGlobalIlluminationMethod"), GraphicsPreset == 2 ? 1 : 0);
     Set(TEXT("r.ReflectionMethod"), GraphicsPreset == 2 ? 1 : 2);
+    // Match the shadow method to the preset on every apply, including leaving Quality.
+    // Unreal retains conventional shadows on RHIs without virtual shadow map support.
+    Set(TEXT("r.Shadow.Virtual.Enable"), GraphicsPreset == 2 ? 1 : 0);
     // Fixed exposure and unobstructed sightlines are authored consistently in every preset.
 }
 

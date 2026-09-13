@@ -40,6 +40,7 @@ def tick(dt):
             call('OnApplyGraphics');state['next']=now+1
         elif phase==1:
             assert cv('r.AntiAliasingMethod')==2 and cv('r.DynamicGlobalIlluminationMethod')==0
+            assert cv('r.Shadow.Virtual.Enable')==0
             assert cv('r.MotionBlurQuality')==3 and cv('r.DefaultFeature.MotionBlur')==1
             assert abs(settings.get_frame_rate_limit()-144)<.1
             state['rows'].append({'case':'competitive_custom','passed':True})
@@ -47,7 +48,10 @@ def tick(dt):
             call('OnApplyGraphics');state['next']=now+1
         elif phase==2:
             assert cv('r.DynamicGlobalIlluminationMethod')==1 and cv('r.ReflectionMethod')==1 and cv('r.AntiAliasingMethod')==4
-            state['rows'].append({'case':'quality_lumen','passed':True})
+            assert cv('r.Shadow.Virtual.Enable')==1
+            settings.save_settings();settings.load_settings(True);settings.apply_non_resolution_settings()
+            assert cv('r.Shadow.Virtual.Enable')==1 and cv('r.DynamicGlobalIlluminationMethod')==1
+            state['rows'].append({'case':'quality_lumen_virtual_shadows_reload','passed':True})
             select('Display resolution','640 x 480');select('Display mode','Windowed');call('OnApplyGraphics')
             assert not buttons['Apply video & comfort'].get_is_enabled()
             state['next']=now+17
@@ -64,6 +68,8 @@ def tick(dt):
             assert buttons['Apply video & comfort'].get_is_enabled()
             state['rows'].append({'case':'manual_revert','passed':True})
             select('Quality preset','Balanced');select('Anti-aliasing','TSR');call('OnApplyGraphics')
+            assert cv('r.Shadow.Virtual.Enable')==0 and cv('r.DynamicGlobalIlluminationMethod')==0 and cv('r.ReflectionMethod')==2
+            state['rows'].append({'case':'balanced_restores_conventional_shadows','passed':True})
             state['done']=True;save();capture('verified');unreal.unregister_slate_post_tick_callback(handle);return
         state['phase']+=1;save()
     except Exception:

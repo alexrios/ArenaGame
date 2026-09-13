@@ -1,6 +1,6 @@
 # Unreal modernization — verified reference slice
 
-Follow-up: see [Native character roster](MODERNIZATION_ROSTER.md) for the migration of the remaining ten models and its controlled legacy/native comparison. See [Crossfire and weapon presentation](MODERNIZATION_WORLD.md) for the next environment/material milestone. The measurements below describe the earlier reference milestone.
+Follow-up: see [Native character roster](MODERNIZATION_ROSTER.md) for the migration of the remaining ten models and its controlled legacy/native comparison. See [Crossfire and weapon presentation](MODERNIZATION_WORLD.md) for the next environment/material milestone. See [Quality shadows](VIRTUAL_SHADOW_POLISH.md) for the later Virtual Shadow Maps integration and packaged A/B measurements. The measurements below describe the earlier reference milestone.
 
 The reference slice is CTF_Face, Sarge, Machinegun and Railgun. The arena retains its routes, collision and pickup positions while presentation, animation, settings and networking use more of Unreal's native systems. Other characters retain the repaired MD3 path; this is not a claim that the entire asset library has been remade.
 

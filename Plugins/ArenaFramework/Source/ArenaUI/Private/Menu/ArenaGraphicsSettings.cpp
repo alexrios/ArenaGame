@@ -55,6 +55,7 @@ void UArenaSettingsWidget::BuildGraphicsRows(UVerticalBox* Parent)
         return Control;
     };
     GraphicsCombo = Combo(TEXT("Quality preset"), {TEXT("Competitive"), TEXT("Balanced"), TEXT("Quality (Lumen)")});
+    GraphicsCombo->SetToolTipText(FText::FromString(TEXT("Competitive prioritizes frame rate. Balanced improves edge stability. Quality adds indirect lighting, reflections and more detailed, naturally softened shadows on supported hardware.")));
     TArray<FIntPoint> Supported;
     UKismetSystemLibrary::GetSupportedFullscreenResolutions(Supported);
     Supported.Sort([](const FIntPoint& A, const FIntPoint& B) { return A.X == B.X ? A.Y < B.Y : A.X < B.X; });
