@@ -14,6 +14,10 @@ def start():
     gs=unreal.GameplayStatics.get_game_state(world)
     assert gs.get_editor_property('frag_limit')==0 and gs.get_editor_property('time_limit_seconds')==0 and not gs.get_editor_property('warmup')
     pc=unreal.GameplayStatics.get_player_controller(world,0);pawn=pc.get_controlled_pawn();pc.set_ignore_look_input(True)
+    # Activating the OS window alone can leave Slate focus on an editor widget.
+    # Restore viewport focus before testing the real Enhanced Input action.
+    unreal.WidgetLibrary.set_input_mode_game_only(pc)
+    unreal.WidgetLibrary.set_focus_to_game_viewport()
     targets=sorted(unreal.GameplayStatics.get_all_actors_of_class(world,unreal.ArenaTrainingTarget),key=lambda a:a.get_actor_label())
     assert len(targets)==5
     for a in targets:

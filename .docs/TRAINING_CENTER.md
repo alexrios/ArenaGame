@@ -6,7 +6,7 @@ The separate L_TrainingCenter map contains five lanes for close/melee shots, pre
 
 The training game mode grants the complete loadout on every player spawn, replenishes ammunition to 200 and health to at least 100 on a 0.25-second timer, and disables bots, warmup, time limits and frag limits. Self-damage and rocket-jump impulse remain active. A recovery volume below the floor returns a fallen player through normal death/respawn, with the full loadout restored. Training rules are confined to this game mode.
 
-The range uses the existing modern panel/alloy palette, unlit signage and 114 decorative instances in five components. Displays of all eight original weapons sit below eye level. The floor, walls, lane dividers, splash cover and jump ledge have visible matching collision. CreateTrainingCenter.py updates its own TC_ actors and leaves the technical L_TestRange and L_MovementGym fixtures intact. A PrimaryAssetLabel explicitly marks the map and target model data for cooking.
+The range uses a parameterized panel/alloy/rubber material family, unlit signage and 190 decorative instances in seven components. Six bounded strip lights and a baked box reflection capture support the existing graphic profiles; see [training surface polish](TRAINING_SURFACE_POLISH.md) for the visual and performance verification. Displays of all eight original weapons sit below eye level. The floor, walls, lane dividers, splash cover and jump ledge have visible matching collision. CreateTrainingCenter.py updates its own TC_ actors and leaves the technical L_TestRange and L_MovementGym fixtures intact. A PrimaryAssetLabel explicitly marks the map and target model data for cooking.
 
 ## Combat correction discovered during validation
 
@@ -32,6 +32,6 @@ Early harness attempts with an unfocused game window, cached camera aiming or a 
 
 ## Reproduction
 
-Build the editor, stop PIE and execute Tools/CreateTrainingCenter.py through Unreal Python/MCP. Start fresh standalone PIE with one player and keep its floating game window active, import ValidateTrainingCenter and call start() for the eight-weapon matrix. In another fresh session call start_extras() for radial damage, cover, rocket jump, recovery and respawn loadout checks. Call start_health_probe() separately to observe self-damage and recovery. These tests change only the play world. Build/cook/package Windows Development and verify entry, reset and return using the menus.
+Build the editor, stop PIE and execute Tools/CreateTrainingCenter.py through Unreal Python/MCP. Use the editor Build > Build Reflection Captures operation and save the map after generation. Start fresh standalone PIE with one player and keep its floating game window active, import ValidateTrainingCenter and call start() for the eight-weapon matrix. In another fresh session call start_extras() for radial damage, cover, rocket jump, recovery and respawn loadout checks. Call start_health_probe() separately to observe self-damage and recovery. These tests change only the play world. Build/cook/package Windows Development and verify entry, reset and return using the menus.
 
 Content and Saved are intentionally ignored by Git. The implementation, generator and validation script are versioned; the generated map, text material, cook label and screenshots remain local.

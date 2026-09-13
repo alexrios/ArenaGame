@@ -1,12 +1,12 @@
 """Measure a packaged Windows build with Unreal CSV, explicit quality and native resolution.
-Close PIE and other GPU workloads first. Uses a Crossfire overview or CTF spawn camera; this is a
+Close PIE and other GPU workloads first. Uses a Crossfire overview or CTF/training spawn camera; this is a
 repeatable smoke benchmark, not a representative worst-case competitive match.
 """
 import argparse,pathlib,subprocess,re,json,shutil,time,struct
 from analyze_arena_csv import summarize
 p=argparse.ArgumentParser();p.add_argument('executable');p.add_argument('--output',required=True);p.add_argument('--frames',type=int,default=4800);p.add_argument('--warmup',type=int,default=1200)
 p.add_argument('--width',type=int,default=1920);p.add_argument('--height',type=int,default=1080);p.add_argument('--profiles',nargs='+',default=['Competitive','Balanced','Quality'])
-p.add_argument('--map',choices=['CTF_Face','DM_Crossfire'],default='CTF_Face');p.add_argument('--roster',action='store_true');p.add_argument('--native-rig',type=int,choices=[0,1],default=1)
+p.add_argument('--map',choices=['CTF_Face','DM_Crossfire','L_TrainingCenter'],default='CTF_Face');p.add_argument('--roster',action='store_true');p.add_argument('--native-rig',type=int,choices=[0,1],default=1)
 a=p.parse_args();exe=pathlib.Path(a.executable).resolve();out=pathlib.Path(a.output).resolve();out.mkdir(parents=True,exist_ok=True)
 results={}
 for name in a.profiles:
@@ -19,6 +19,8 @@ for name in a.profiles:
     commands += ['Arena.Visual.NativeRig '+str(a.native_rig)]
     logfile=out/(name+'.log')
     map_url='/Game/Arena/Maps/L_TestRange?game=ffa?bots=0?warmup=0?timelimit=0' if a.roster else f'/Game/Arena/Maps/{a.map}?game={"ctf" if a.map=="CTF_Face" else "ffa"}?bots=7?warmup=0?timelimit=0'
+    if a.map=='L_TrainingCenter' and not a.roster:
+        map_url='/Game/Arena/Maps/L_TrainingCenter?bots=0?warmup=0?timelimit=0'
     setup='100:Arena.Benchmark.Roster,' if a.roster else '100:BugItGo 0 -2700 1900 -25 90 0,' if a.map=='DM_Crossfire' else ''
     capture_commands=setup+'800:Shot filename='+str(out/(name+'_view_'))
     args=[str(exe),map_url,'-RenderOffscreen','-csvNoProcessingThread','-csvAllCategoriesDisabled','-csvCategories=GLOBAL','-unattended','-nosound','-windowed',f'-ResX={a.width}',f'-ResY={a.height}',
@@ -41,11 +43,14 @@ for name in a.profiles:
     if a.roster:
         assert '[ArenaRoster] characters=22 native='+str(a.native_rig)+' active_native='+str(22*a.native_rig) in log,'Roster mismatch: '+name
         assert log.count('[Arena] bot joined:')==0,'Unexpected bots: '+name
+    elif a.map=='L_TrainingCenter':
+        assert '[ArenaTraining] ready: solo, eight weapons, automatic supplies, no limits' in log,'Training mode missing: '+name
+        assert log.count('[Arena] bot joined:')==0,'Unexpected training bots: '+name
     else:
         assert log.count('[Arena] bot joined:')==7,'Bot count mismatch: '+name
         if a.map=='DM_Crossfire':assert 'BugItGo to: X=0.000 Y=-2700.000 Z=1900.000' in log,'Overview camera command did not run: '+name
     result=summarize(target,a.warmup);assert result['measured_frames']==a.frames-a.warmup,result
-    result.update({'width':a.width,'height':a.height,'render_scale':100,'profile':name,'scenario':'roster' if a.roster else 'ctf_bots' if a.map=='CTF_Face' else 'crossfire_bots','map':'L_TestRange' if a.roster else a.map,'camera':'roster_fixed' if a.roster else 'crossfire_overview' if a.map=='DM_Crossfire' else 'spawn','native_rig':a.native_rig,'exit_code':process.returncode,'elapsed_seconds':time.monotonic()-start})
+    result.update({'width':a.width,'height':a.height,'render_scale':100,'profile':name,'scenario':'roster' if a.roster else 'training_targets' if a.map=='L_TrainingCenter' else 'ctf_bots' if a.map=='CTF_Face' else 'crossfire_bots','map':'L_TestRange' if a.roster else a.map,'camera':'roster_fixed' if a.roster else 'crossfire_overview' if a.map=='DM_Crossfire' else 'spawn','native_rig':a.native_rig,'exit_code':process.returncode,'elapsed_seconds':time.monotonic()-start})
     assert process.returncode==0,(name,process.returncode)
     results[name]=result
     (out/(name+'_summary.json')).write_text(json.dumps(result,indent=2))

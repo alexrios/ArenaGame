@@ -40,6 +40,8 @@ def build():
         'Floor':'PanelFloor','Dark':'Graphite','Alloy':'CeramicAlloy',
         'Cyan':'CF_IceLight','Amber':'CF_AmberLight','Violet':'CF_VioletLight'}.items()}
     assert cube and bevel and all(mats.values()),'Run the modernization generators first'
+    from TrainingSurfaceMaterials import materials
+    mats.update(materials())
     text_path='/Game/Arena/Modern/Materials/M_TrainingText'
     text_mat=unreal.load_asset(text_path) if EAL.does_asset_exist(text_path) else EAL.duplicate_asset('/Engine/EngineMaterials/DefaultTextMaterialOpaque',text_path)
     assert text_mat
@@ -69,7 +71,6 @@ def build():
         box('SideWall_'+str(side),(1550,side*2400,180),(6100,100,360))
         for x in (-1300,0,2250,4450):
             box('Column_'+str(side)+'_'+str(x),(x,side*2320,310),(100,110,620),'Alloy')
-            detail((x-51,side*2320,320),(4,26,410),'Cyan')
         detail((1600,side*2300,.4),(5900,12,.6),'Cyan')
         detail((4547,side*1500,410),(3,700,12),'Cyan')
     for x in (-1300,2250,4450):box('Beam_'+str(x),(x,0,630),(100,4800,65),'Alloy')
@@ -89,6 +90,8 @@ def build():
         y=-1750+i*500
         detail((-680,y,38),(110,180,76),'Dark')
         detail((-680,y,78),(120,190,6),'Alloy')
+        detail((-680,y,82),(94,164,2),'Rubber')
+        detail((-742,y,77),(3,185,3),'Cyan')
         mesh=unreal.load_asset('/Game/Arena/OA/Weapons/SM_W_'+name);assert mesh,name
         a=actor(unreal.StaticMeshActor,'Display_'+name,(-680,y,115),90)
         c=a.static_mesh_component;c.set_static_mesh(mesh);c.set_collision_profile_name('NoCollision');c.set_collision_enabled(unreal.CollisionEnabled.NO_COLLISION)
@@ -103,7 +106,11 @@ def build():
         post_height=485 if i==2 else 260
         for side in (-1,1):box('LanePost_'+str(i)+'_'+str(side),(0,y+side*385,post_height/2),(40,32,post_height),'Alloy')
         for mark in range(500,4001,500):detail((mark,y,.4),(8,90,.6),color)
-        detail((x,y,.5),(240,700 if track else 240,.8),color)
+        pad_width=700 if track else 240
+        detail((x,y,.5),(240,pad_width,.8),'Rubber')
+        for side in (-1,1):
+            detail((x+side*119,y,1.0),(3,pad_width,1),color)
+            detail((x,y+side*(pad_width/2-1),1.0),(240,3,1),color)
         target=actor(unreal.ArenaTrainingTarget,'Target_'+str(i),(x,y,88),180)
         target.get_editor_property('status_text').set_text_material(text_mat)
         target.set_editor_property('target_name',name.split(' / ')[0]);target.set_editor_property('model_name',model)
@@ -119,6 +126,28 @@ def build():
     box('SplashLedge',(3900,1800,125),(550,650,250),'Floor')
     detail((3900,1800,251),(530,630,1),'Amber')
     sign('SplashHelp','BOUNCE SHOTS  /  ROCKET JUMPS',(4546,1800,290),22)
+    # Low-cost modular finish: inset panels, edge trims and visible strip fixtures.
+    # All added pieces use existing no-collision instance batches.
+    for side in (-1,1):
+        detail((1550,side*2348,42),(6000,6,68),'Dark')
+        detail((1550,side*2343,81),(6000,5,5),'Alloy')
+        for x in (-1300,0,2250,4450):
+            detail((x-51,side*2320,315),(3,72,470),'Dark')
+            detail((x-54,side*2320,315),(3,10,430),'Cyan')
+            for z in (55,575):detail((x-52,side*2320,z),(5,114,28),'Dark')
+    for x in (-1300,2250,4450):
+        for side in (-1,1):
+            y=side*1400
+            detail((x,y,592),(70,680,18),'Dark')
+            detail((x,y,581),(30,620,4),'Warm')
+            a=actor(unreal.RectLight,'Fixture_'+str(x)+'_'+str(side),(x,y,575),pitch=-90)
+            c=a.get_component_by_class(unreal.RectLightComponent)
+            c.set_mobility(unreal.ComponentMobility.MOVABLE);c.set_cast_shadows(False)
+            c.set_editor_property('intensity_units',unreal.LightUnits.LUMENS);c.set_intensity(1800)
+            c.set_light_color(unreal.LinearColor(1,.82,.62,1))
+            c.set_editor_property('source_width',620);c.set_editor_property('source_height',30)
+            c.set_editor_property('attenuation_radius',1200)
+            c.set_editor_property('max_draw_distance',4800);c.set_editor_property('max_distance_fade_range',500)
     # Visible backstop tiles and acoustic-looking ribs provide depth without clutter.
     for y in range(-2100,2101,300):
         detail((4547,y,150),(8,245,240),'Alloy')
@@ -131,11 +160,24 @@ def build():
             if i<c.get_instance_count():assert c.update_instance_transform(i,t,False,i==len(entries)-1,True)
             else:c.add_instance(t,False)
         while c.get_instance_count()>len(entries):assert c.remove_instance(c.get_instance_count()-1)
+    reflection=actor(unreal.BoxReflectionCapture,'Reflections',(1550,0,300))
+    reflection.set_actor_scale3d(unreal.Vector(3200,2400,700))
+    reflection.capture_component.set_editor_property('box_transition_distance',200)
+    reflection.capture_component.set_editor_property('runtime_capture',False)
     kill=actor(unreal.ArenaHurtVolume,'VoidReturn',(1700,0,-650))
     kill.set_actor_scale3d(unreal.Vector(300,300,2));kill.set_editor_property('instant_kill',True)
     for a in EAS.get_all_level_actors():
         if a.get_actor_label().startswith('TC_') and a.get_actor_label() not in owned:EAS.destroy_actor(a)
     lighting()
+    for a in EAS.get_all_level_actors():
+        if isinstance(a,unreal.DirectionalLight):
+            a.set_actor_rotation(unreal.Rotator(pitch=-45,yaw=30,roll=0),False)
+            c=a.get_component_by_class(unreal.DirectionalLightComponent)
+            c.set_intensity(4.5);c.set_light_color(unreal.LinearColor(1,.9,.78,1))
+            c.set_editor_property('light_source_angle',2.0)
+        elif isinstance(a,unreal.SkyLight):
+            c=a.get_component_by_class(unreal.SkyLightComponent);c.set_intensity(1.7)
+            c.set_editor_property('lower_hemisphere_is_black',False)
     world=unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world()
     world.get_world_settings().set_editor_property('default_game_mode',unreal.ArenaTrainingGameMode)
     assert LES.save_current_level()
