@@ -17,9 +17,12 @@
 #include "Audio/ArenaAudio.h"
 #include "Movement/ArenaCharacterMovementComponent.h"
 #include "Sound/SoundBase.h"
+#include "HAL/IConsoleManager.h"
 
 namespace
 {
+	TAutoConsoleVariable<int32> CVarNativeRig(TEXT("Arena.Visual.NativeRig"), 1,
+		TEXT("Use native skeletal player rigs when available. Applies on the next model load; 0 selects the legacy MD3 fallback for comparison."));
 	// OA voice/footstep files use a capitalized model/class key
 	// ("Sarge", "Boot") while ModelData/FootstepClass store it lowercase -
 	// same capitalize-first-letter convention as
@@ -101,6 +104,8 @@ void UArenaMD3BodyComponent::SetModel(UArenaPlayerModelData* NewModelData)
 	LowerComp->ClearMotionVector();
 	UpperComp->ClearMotionVector();
 	RigComp->SetSkeletalMesh(nullptr);
+	RigComp->EmptyOverrideMaterials();
+	RigComp->ClearMotionVector();
 	RigComp->SetAnimInstanceClass(nullptr);
 	WeaponAttachComp->AttachToComponent(UpperComp, FAttachmentTransformRules::KeepRelativeTransform);
 	ModelData = NewModelData;
@@ -116,7 +121,7 @@ void UArenaMD3BodyComponent::SetModel(UArenaPlayerModelData* NewModelData)
 	UpperComp->SetSkeletalMesh(nullptr);
 	HeadComp->SetStaticMesh(nullptr);
 
-	if (USkeletalMesh* RigMesh = ModelData->RiggedMesh.LoadSynchronous())
+	if (USkeletalMesh* RigMesh = CVarNativeRig.GetValueOnGameThread()!=0 ? ModelData->RiggedMesh.LoadSynchronous() : nullptr)
 	{
 		UAnimSequence* LowerAnim = ModelData->LowerBoneAnimation.LoadSynchronous();
 		UAnimSequence* UpperAnim = ModelData->UpperBoneAnimation.LoadSynchronous();
@@ -136,7 +141,11 @@ void UArenaMD3BodyComponent::SetModel(UArenaPlayerModelData* NewModelData)
 	if (!RigComp->GetSkeletalMeshAsset())
 	{
 		LowerComp->SetSkeletalMesh(ModelData->LowerMesh.LoadSynchronous());
-		UpperComp->SetSkeletalMesh(ModelData->UpperMesh.LoadSynchronous());
+		// Angelyss/Neko author the whole body in Lower; Upper is only a tag frame.
+		// Keep its scene attachment without creating an invalid empty render LOD.
+		const FArenaMD3SkinVariant* DefaultSkin = ModelData->FindSkinVariant(TEXT("default"));
+		UpperComp->SetSkeletalMesh(DefaultSkin && DefaultSkin->UpperMaterials.IsEmpty()
+			? nullptr : ModelData->UpperMesh.LoadSynchronous());
 		HeadComp->SetStaticMesh(ModelData->HeadMesh.LoadSynchronous());
 	}
 	RigComp->SetRelativeLocation(FVector(0,0,ModelData->RigGroundOffset));
@@ -145,6 +154,8 @@ void UArenaMD3BodyComponent::SetModel(UArenaPlayerModelData* NewModelData)
 	LegsSeq = FArenaMD3Sequencer();
 	TorsoSeq = FArenaMD3Sequencer();
 	LastLegsFrameA = -1;
+	LegsLandOverrideEndTime = -1.f;
+	bWasFalling = false;
 	bDead = false;
 	AimPitch = 0.0f;
 	LowerComp->SetVisibility(true);

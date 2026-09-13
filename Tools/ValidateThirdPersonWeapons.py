@@ -36,7 +36,13 @@ def wp_sample(model, weapon):
     for pawn in (wp_target, wp_remote):
         body = pawn.get_editor_property('md3_body_component')
         lower = body.get_editor_property('lower_comp')
-        assert lower.get_skinned_asset().get_name() == 'SK_'+model.capitalize()+'_Lower', model
+        rig = body.get_editor_property('rig_comp')
+        native = rig.get_skinned_asset() is not None
+        if native:
+            assert rig.get_skinned_asset().get_name() == 'SK_'+model.capitalize()+'_Rig',model
+            assert lower.get_skinned_asset() is None,model
+        else:
+            assert lower.get_skinned_asset().get_name() == 'SK_'+model.capitalize()+'_Lower',model
         mount = body.get_weapon_attach()
         mesh = pawn.get_editor_property('third_person_weapon_mesh')
         assert mesh.static_mesh.get_name() == 'SM_W_'+weapon, (model, weapon, mesh.static_mesh)
@@ -45,16 +51,23 @@ def wp_sample(model, weapon):
         assert wp_unit(mesh.get_world_scale()), (model, 'world scale', mesh.get_world_scale())
         offset = mesh.get_world_location()-mount.get_world_location()
         assert max(abs(offset.x),abs(offset.y),abs(offset.z)) < 0.01, (model, 'grip')
-        for child, socket in [('third_person_barrel_mesh','tag_barrel'),('third_person_flash_mesh','tag_flash')]:
+        # The owning client's third-person rig is deliberately culled. Validate its
+        # visible first-person accessories, and the remote's visible third-person ones.
+        visible_prefix='first_person' if pawn.is_locally_controlled() else 'third_person'
+        visible_mesh=pawn.get_editor_property(visible_prefix+'_weapon_mesh')
+        for child, socket in [(visible_prefix+'_barrel_mesh','tag_barrel'),(visible_prefix+'_flash_mesh','tag_flash')]:
             part = pawn.get_editor_property(child)
             assert wp_unit(part.get_editor_property('relative_scale3d')), (model,child,'relative scale')
-            delta = part.get_world_scale()-mesh.get_socket_transform(socket).scale3d
+            delta = part.get_world_scale()-visible_mesh.get_socket_transform(socket).scale3d
             assert max(abs(delta.x),abs(delta.y),abs(delta.z)) < 0.001, (model,child,'socket scale')
         assert wp_unit(pawn.get_editor_property('first_person_weapon_mesh').get_editor_property('relative_scale3d'),0.55), 'FP scale changed'
         head_scale = body.get_editor_property('head_comp').get_editor_property('relative_scale3d').x
         expected = [t['scale'] for t in wp_entries[model]['tag_tracks']['tag_head'] if t]
-        assert min(expected)-0.001 <= head_scale <= max(expected)+0.001, (model,'head scale')
-        row['worlds'].append({'world':pawn.get_path_name(), 'weapon_scale':mesh.get_world_scale().x, 'head_scale':head_scale})
+        if native:
+            assert wp_unit(rig.get_socket_transform('head').scale3d),(model,'rig head scale')
+        else:
+            assert min(expected)-0.001 <= head_scale <= max(expected)+0.001, (model,'head scale')
+        row['worlds'].append({'world':pawn.get_path_name(), 'native':native, 'weapon_scale':mesh.get_world_scale().x, 'head_scale':head_scale})
     wp_state['results'].append(row)
 
 def wp_tick(dt):

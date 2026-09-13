@@ -12,6 +12,7 @@ for obj in meshes:
     for mat in obj.data.materials:
         mat.use_nodes=True;bsdf=mat.node_tree.nodes.get('Principled BSDF');bsdf.inputs['Roughness'].default_value=.58;bsdf.inputs['Metallic'].default_value=.16
         tex=mat.node_tree.nodes.new('ShaderNodeTexImage');tex.image=bpy.data.images.load(texpath,check_existing=True);mat.node_tree.links.new(tex.outputs['Color'],bsdf.inputs['Base Color'])
+for action in bpy.data.actions:action.use_fake_user=True
 arm.animation_data_clear()
 for bone in arm.pose.bones: bone.matrix_basis.identity()
 bpy.context.view_layer.update()

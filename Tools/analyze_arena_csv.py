@@ -17,6 +17,7 @@ def summarize(path, warmup=600):
         result['average_fps'] = 1000 / timings['FrameTime']['mean']
         result['p99_fps'] = 1000 / timings['FrameTime']['p99']
     result['gpu_pass_means_ms'] = {k:statistics.fmean(float(r.get(k) or 0) for r in rows) for k in rows[0] if k and k.startswith('GPU/')} if rows else {}
+    result['memory_mb'] = {k:statistics.fmean(float(r[k]) for r in rows if r.get(k)) for k in ['PhysicalUsedMB','VirtualUsedMB'] if rows and rows[0].get(k)}
     return result
 
 if __name__ == '__main__':

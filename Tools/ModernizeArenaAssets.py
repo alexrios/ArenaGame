@@ -68,6 +68,8 @@ def finish_copy(source,name,metal,rough):
     path=DEST+'/Materials/M_'+name
     mat=unreal.load_asset(path) if EAL.does_asset_exist(path) else EAL.duplicate_asset(source,path)
     assert isinstance(mat,unreal.Material),source
+    MEL.set_material_usage(mat,unreal.MaterialUsage.MATUSAGE_NANITE)
+    if name.startswith('Sarge_'):MEL.set_material_usage(mat,unreal.MaterialUsage.MATUSAGE_SKELETAL_MESH)
     # Reconnect existing scalar nodes on re-run rather than accumulating orphan nodes.
     for prop,value in [(unreal.MaterialProperty.MP_METALLIC,metal),(unreal.MaterialProperty.MP_ROUGHNESS,rough)]:
         node=MEL.get_material_property_input_node(mat,prop)

@@ -16,6 +16,9 @@ struct FArenaRigProxy final : FAnimInstanceProxy
  int32 PreviousLowerState=-1, PreviousUpperState=-1;
  float LAlpha=0, UAlpha=0, Pitch=0, Step=0, Transition=1;
  TArray<FTransform> LastPose, TransitionPose;
+ TArray<uint8> UpperBones;
+ uint16 BoneSerial=0;
+ int32 SpineIndex=INDEX_NONE;
  virtual void PreUpdate(UAnimInstance* Instance, float DeltaSeconds) override
  {
   FAnimInstanceProxy::PreUpdate(Instance, DeltaSeconds);
@@ -39,7 +42,20 @@ struct FArenaRigProxy final : FAnimInstanceProxy
   Sample(Lower, LA, Output); Sample(Lower, LB, LowerNext);
   Sample(Upper, UA, UpperNow); Sample(Upper, UB, UpperNext);
   const auto& Bones=Output.Pose.GetBoneContainer();
-  const auto& Ref=Bones.GetReferenceSkeleton();
+  if (BoneSerial!=Bones.GetSerialNumber() || UpperBones.Num()!=Output.Pose.GetNumBones())
+  {
+   BoneSerial=Bones.GetSerialNumber(); SpineIndex=INDEX_NONE;
+   UpperBones.SetNum(Output.Pose.GetNumBones());
+   const auto& Ref=Bones.GetReferenceSkeleton();
+   for (FCompactPoseBoneIndex Bone : Output.Pose.ForEachBoneIndex())
+   {
+    const FName Name=Ref.GetBoneName(Bones.MakeMeshPoseIndex(Bone).GetInt());
+    UpperBones[Bone.GetInt()]=Name.ToString().StartsWith(TEXT("body_")) || Name==TEXT("head") || Name==TEXT("hand_r");
+    if (Name==TEXT("spine_01")) SpineIndex=Bone.GetInt();
+   }
+   // LOD/model changes can reuse the same pose size with different bone indices.
+   LastPose.Reset(); TransitionPose.Reset(); Transition=1;
+  }
   const bool Changed=LowerState!=PreviousLowerState || UpperState!=PreviousUpperState;
   if (Changed && LastPose.Num()==Output.Pose.GetNumBones())
   {
@@ -49,12 +65,11 @@ struct FArenaRigProxy final : FAnimInstanceProxy
   LastPose.SetNum(Output.Pose.GetNumBones());
   for (FCompactPoseBoneIndex Bone : Output.Pose.ForEachBoneIndex())
   {
-   const FName Name=Ref.GetBoneName(Bones.MakeMeshPoseIndex(Bone).GetInt());
-   const bool IsUpper=Name.ToString().StartsWith(TEXT("body_")) || Name==TEXT("head") || Name==TEXT("hand_r");
+   const bool IsUpper=UpperBones[Bone.GetInt()]!=0;
    FTransform Target;
    if (IsUpper) Target.Blend(UpperNow.Pose[Bone],UpperNext.Pose[Bone],UAlpha);
    else Target.Blend(Output.Pose[Bone],LowerNext.Pose[Bone],LAlpha);
-   if (Name==TEXT("spine_01")) Target.SetRotation(FRotator(Pitch,0,0).Quaternion()*Target.GetRotation());
+   if (Bone.GetInt()==SpineIndex) Target.SetRotation(FRotator(Pitch,0,0).Quaternion()*Target.GetRotation());
    if (Transition<1 && TransitionPose.Num()==LastPose.Num())
    {
     FTransform Smoothed; Smoothed.Blend(TransitionPose[Bone.GetInt()],Target,Transition); Target=Smoothed;
